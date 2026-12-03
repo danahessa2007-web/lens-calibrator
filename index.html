@@ -141,6 +141,7 @@ textarea.out{width:100%;min-height:140px;font:13px ui-monospace,monospace;border
  <div class="stage" id="edStage"><canvas id="edc" width="4" height="3"></canvas><canvas id="loupe" width="264" height="264"></canvas></div>
  <div class="bot">
   <button class="btn sm" id="edPrev">‹ Prev</button>
+  <button class="btn sm acc" id="edAuto">Auto-find</button>
   <button class="btn sm" id="edUndo">Undo point</button>
   <button class="btn sm" id="edSwap">Swap rows/cols</button>
   <button class="btn sm" id="edDel">Delete</button>
@@ -266,6 +267,69 @@ function detect(g,W,H,taps,C,R){
  for(let k=0;k<N;k++){if(!pos[k])continue;const s=spc(k),w=Math.max(3,Math.min(7,Math.round(0.2*s))),r=subpix(g,W,H,pos[k][0],pos[k][1],w);if(r&&Math.hypot(r[0]-pos[k][0],r[1]-pos[k][1])<Math.max(1.5,0.12*s))pos[k]=r}
  return pos.map((r,k)=>r?[r[0],r[1],1]:[base[k][0],base[k][1],0])}
 
+/* ---------- automatic board finding (no taps needed) ---------- */
+function autoFind(g,W,H,C,R){
+ const f=Math.max(1,Math.ceil(Math.max(W,H)/640)),w=Math.floor(W/f),h=Math.floor(H/f),a=new Float32Array(w*h);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0;for(let j=0;j<f;j++){const k=(y*f+j)*W+x*f;for(let i=0;i<f;i++)s+=g[k+i]}a[y*w+x]=s/(f*f)}
+ const blur=src=>{const t=new Float32Array(w*h),o=new Float32Array(w*h);
+  for(let y=0;y<h;y++)for(let x=2;x<w-2;x++){const k=y*w+x;t[k]=(src[k-2]+4*src[k-1]+6*src[k]+4*src[k+1]+src[k+2])/16}
+  for(let y=2;y<h-2;y++)for(let x=0;x<w;x++){const k=y*w+x;o[k]=(t[k-2*w]+4*t[k-w]+6*t[k]+4*t[k+w]+t[k+2*w])/16}return o};
+ const b=blur(blur(a));
+ // saddle points (X-junctions) have a strongly negative Hessian determinant
+ const r=new Float32Array(w*h);let mn=0;
+ for(let y=4;y<h-4;y++)for(let x=4;x<w-4;x++){const k=y*w+x,xx=b[k-1]-2*b[k]+b[k+1],yy=b[k-w]-2*b[k]+b[k+w],xy=(b[k-w-1]+b[k+w+1]-b[k-w+1]-b[k+w-1])/4,d=xx*yy-xy*xy;
+  if(d<0&&Math.abs(xx+yy)<0.5*Math.sqrt((xx-yy)*(xx-yy)+4*xy*xy)){r[k]=-d;if(-d>mn)mn=-d}}
+ if(!(mn>0))return null;const thr=Math.max(1.5,mn*0.015),P=[];
+ for(let y=5;y<h-5;y++)for(let x=5;x<w-5;x++){const k=y*w+x,v=r[k];if(v<thr)continue;let mx=true;
+  for(let dy=-3;dy<=3&&mx;dy++)for(let dx=-3;dx<=3;dx++){if((dx||dy)&&r[k+dy*w+dx]>v){mx=false;break}}
+  if(mx){const L=r[k-1],Rr=r[k+1],U=r[k-w],D=r[k+w],ox=(L-Rr)/(2*(L-2*v+Rr)||1),oy=(U-D)/(2*(U-2*v+D)||1);P.push([x+Math.max(-.5,Math.min(.5,ox)),y+Math.max(-.5,Math.min(.5,oy)),v])}}
+ P.sort((p,q)=>q[2]-p[2]);if(P.length>700)P.length=700;if(P.length<C*R*0.6)return null;
+ const bl=(x,y)=>bil(b,w,h,x,y),N=P.length;
+ const near=(x,y,tol,used)=>{let bi=-1,bd=tol*tol;for(let i=0;i<N;i++){if(used.has(i))continue;const dx=P[i][0]-x,dy=P[i][1]-y,d=dx*dx+dy*dy;if(d<bd){bd=d;bi=i}}return bi};
+ const quad=(x,y,u,v)=>{const s=(p,q)=>bl(x+0.5*(p*u[0]+q*v[0]),y+0.5*(p*u[1]+q*v[1]));const A=s(1,1),B=s(-1,-1),Cc=s(1,-1),D=s(-1,1);
+  if([A,B,Cc,D].some(Number.isNaN))return null;return{con:((A+B)-(Cc+D))/2,ab:Math.abs(A-B),cd:Math.abs(Cc-D)}};
+ let best=null;const tried=Math.min(N,80),claimed=new Set();
+ for(let si=0;si<tried;si++){if(claimed.has(si))continue;const S=P[si];
+  const nb=[];for(let i=0;i<N;i++){if(i===si)continue;const dx=P[i][0]-S[0],dy=P[i][1]-S[1],d=Math.hypot(dx,dy);if(d>3&&d<w/3)nb.push([d,dx,dy])}
+  nb.sort((p,q)=>p[0]-q[0]);if(nb.length<4)continue;
+  for(let ui=0;ui<Math.min(3,nb.length);ui++){const u=[nb[ui][1],nb[ui][2]],lu=nb[ui][0];let v=null;
+   for(let vi=0;vi<Math.min(10,nb.length);vi++){if(vi===ui)continue;const c=(u[0]*nb[vi][1]+u[1]*nb[vi][2])/(lu*nb[vi][0]),rt=nb[vi][0]/lu;if(Math.abs(c)<0.55&&rt>0.5&&rt<2){v=[nb[vi][1],nb[vi][2]];break}}
+   if(!v)continue;
+   const q0=quad(S[0],S[1],u,v);if(!q0||Math.abs(q0.con)<12||q0.ab>0.6*Math.abs(q0.con)||q0.cd>0.6*Math.abs(q0.con))continue;
+   const s0=Math.sign(q0.con),c0=Math.abs(q0.con),grid=new Map(),used=new Set([si]),Q=[[0,0]];grid.set('0,0',{i:si,u,v});
+   while(Q.length){const[ci,cj]=Q.shift(),cell=grid.get(ci+','+cj),p=P[cell.i];
+    for(const[di,dj]of[[1,0],[-1,0],[0,1],[0,-1]]){const ni=ci+di,nj=cj+dj,key=ni+','+nj;if(grid.has(key))continue;
+     const px=p[0]+di*cell.u[0]+dj*cell.v[0],py=p[1]+di*cell.u[1]+dj*cell.v[1],tol=0.33*Math.min(Math.hypot(...cell.u),Math.hypot(...cell.v));
+     const qi=near(px,py,tol,used);if(qi<0)continue;const q=P[qi],step=[(q[0]-p[0]),(q[1]-p[1])];
+     const nu=di?[step[0]*di,step[1]*di]:cell.u,nv=dj?[step[0]*dj,step[1]*dj]:cell.v,qq=quad(q[0],q[1],nu,nv);
+     if(!qq||Math.abs(qq.con)<0.3*c0||qq.ab>0.6*Math.abs(qq.con)||qq.cd>0.6*Math.abs(qq.con))continue;
+     if(Math.sign(qq.con)!==s0*((ni+nj)%2===0?1:-1))continue;
+     grid.set(key,{i:qi,u:nu,v:nv});used.add(qi);Q.push([ni,nj])}}
+   if(grid.size<C*R*0.6)continue;
+   let i0=1e9,i1=-1e9,j0=1e9,j1=-1e9;for(const k of grid.keys()){const[i,j]=k.split(',').map(Number);i0=Math.min(i0,i);i1=Math.max(i1,i);j0=Math.min(j0,j);j1=Math.max(j1,j)}
+   let ni=i1-i0+1,nj=j1-j0+1;
+   // a grid bigger than the board (background or a cut-off edge row joined in): keep the board-sized window with the cleanest corners
+   for(const[A,B]of[[C,R],[R,C]]){if(ni>=A&&nj>=B&&(ni>A||nj>B)&&ni-A<=3&&nj-B<=3){let bw=null;
+     for(let a0=i0;a0+A-1<=i1;a0++)for(let b0=j0;b0+B-1<=j1;b0++){let n=0,qs=0;for(let i=a0;i<a0+A;i++)for(let j=b0;j<b0+B;j++){const c=grid.get(i+','+j);if(!c)continue;n++;const qq=quad(P[c.i][0],P[c.i][1],c.u,c.v);if(qq)qs+=Math.abs(qq.con)-qq.ab-qq.cd}
+      if(!bw||n>bw.n||(n===bw.n&&qs>bw.qs))bw={n,qs,a0,b0}}
+     if(bw&&bw.n>=A*B*0.8){const g2=new Map();for(const[k,c]of grid){const[i,j]=k.split(',').map(Number);if(i>=bw.a0&&i<bw.a0+A&&j>=bw.b0&&j<bw.b0+B)g2.set(k,c)}
+      grid.clear();for(const[k,c]of g2)grid.set(k,c);i0=bw.a0;i1=bw.a0+A-1;j0=bw.b0;j1=bw.b0+B-1;ni=A;nj=B;break}}}
+   let sz=0;for(const c of grid.values())sz+=Math.hypot(...c.u)+Math.hypot(...c.v);
+   const fits=(ni===C&&nj===R)||(ni===R&&nj===C),cand={grid,i0,i1,j0,j1,ni,nj,n:grid.size,fits,score:fits?1e9+(sz/grid.size)*1e3+grid.size:grid.size};
+   if(fits)for(const c of grid.values())claimed.add(c.i);
+   if(!best||cand.score>best.score)best=cand;if(fits)break}}
+ if(!best)return null;
+ if(!best.fits)return{taps:null,found:[best.ni,best.nj]};
+ const src=[],dst=[];for(const[k,c]of best.grid){const[i,j]=k.split(',').map(Number);src.push([i,j]);dst.push([(P[c.i][0]+0.5)*f-0.5,(P[c.i][1]+0.5)*f-0.5])}
+ const Hm=homography(src,dst);if(!Hm)return null;
+ const at=(i,j)=>{const c=best.grid.get(i+','+j);return c?[(P[c.i][0]+0.5)*f-0.5,(P[c.i][1]+0.5)*f-0.5]:applyH(Hm,i,j)};
+ const{i0,i1,j0,j1}=best;
+ const taps=best.ni===C?[at(i0,j0),at(i1,j0),at(i1,j1),at(i0,j1)]:[at(i0,j0),at(i0,j1),at(i1,j1),at(i1,j0)];
+ return{taps,found:[best.ni,best.nj]}}
+// every sensible order of four tapped points (fixes taps made in the wrong order)
+function tapOrders(t){const cx=t.reduce((s,q)=>s+q[0],0)/4,cy=t.reduce((s,q)=>s+q[1],0)/4,o=t.slice().sort((p,q)=>Math.atan2(p[1]-cy,p[0]-cx)-Math.atan2(q[1]-cy,q[0]-cx)),out=[];
+ for(let s=0;s<4;s++){out.push([0,1,2,3].map(k=>o[(s+k)%4]));out.push([0,1,2,3].map(k=>o[(s+4-k)%4]))}return out}
+
 /* ---------- calibration (Levenberg–Marquardt bundle adjustment) ---------- */
 function bundle(views,intr0,free,poses0,maxIt=80){
  const nI=free.length,V=views.length,n=nI+6*V,P=new Float64Array(n);free.forEach((fi,i)=>P[i]=intr0[fi]);poses0.forEach((q,k)=>{for(let a=0;a<6;a++)P[nI+6*k+a]=q[a]});
@@ -327,12 +391,19 @@ async function grayOf(p){if(grays.has(p.id))return grays.get(p.id);const b=await
 async function importFile(file){let src;try{src=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){src=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=URL.createObjectURL(file)})}
  const sw=src.width||src.naturalWidth,sh=src.height||src.naturalHeight,s=Math.min(1,MAXS/Math.max(sw,sh)),w=Math.round(sw*s),h=Math.round(sh*s);
  const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(src,0,0,w,h);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92));
- return addPhoto({blob,w,h,sample:false})}
+ const p=addPhoto({blob,w,h,sample:false});await runDetect(p);return p}
 function addPhoto(o){const n=photos.reduce((m,p)=>Math.max(m,p.n),0)+1;const p=Object.assign({id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),n,role:n%4===0?'test':'train',taps:[],corners:null,status:'none'},o);photos.push(p);DB.put(p);stale=true;return p}
-async function runDetect(p){if(p.taps.length!==4){p.corners=null;p.status='none';return}const g=await grayOf(p);const c=detect(g,p.w,p.h,p.taps,cfg.cols,cfg.rows);
- p.corners=c;const ok=c?c.filter(x=>x[2]).length:0;p.status=c&&ok>=0.8*cfg.cols*cfg.rows?'ok':'fail';p.grid=[cfg.cols,cfg.rows];DB.put(p);stale=true}
+async function runDetect(p,auto=true){const g=await grayOf(p),C=cfg.cols,R=cfg.rows,N=C*R;let bc=null,bo=-1;
+ const tryT=t=>{const c=detect(g,p.w,p.h,t,C,R),ok=c?c.filter(x=>x[2]).length:0;if(ok>bo){bo=ok;bc=c}};
+ if(p.taps.length===4){tryT(p.taps);if(bo<0.8*N)for(const t of tapOrders(p.taps))tryT(t)}
+ let af=null;if(bo<0.8*N&&auto){af=autoFind(g,p.w,p.h,C,R);if(af&&af.taps)tryT(af.taps)}
+ p.found=af&&!af.taps?af.found:null;
+ if(bc&&bo>=0.8*N){p.corners=bc;p.taps=[bc[0],bc[C-1],bc[N-1],bc[N-C]].map(q=>[q[0],q[1]]);p.status='ok'}
+ else if(p.taps.length===4){p.corners=bc;p.status='fail'}
+ else{p.corners=null;p.status=auto?'nf':'none'}
+ p.grid=[C,R];DB.put(p);stale=true}
 const okCount=p=>p.corners?p.corners.filter(x=>x[2]).length:0;
-function statusText(p){const T=cfg.cols*cfg.rows;if(p.status==='ok')return`<span class="st-ok">${okCount(p)}/${T} corners</span>`;if(p.status==='fail')return`<span class="st-bad">${okCount(p)}/${T} · fix</span>`;return`<span class="mut">Tap 4 corners</span>`}
+function statusText(p){const T=cfg.cols*cfg.rows;if(p.status==='ok')return`<span class="st-ok">${okCount(p)}/${T} corners</span>`;if(p.status==='fail')return`<span class="st-bad">${okCount(p)}/${T} · fix</span>`;if(p.status==='nf')return`<span class="st-bad">Board not found</span>`;return`<span class="mut">Not checked yet</span>`}
 
 /* ---------- sample photo set (computer-generated) ---------- */
 async function makeSamples(){
@@ -417,8 +488,8 @@ function vSetup(){return`
 <section><h2>How to use it</h2><ol class="steps">
 <li><b>Set up the board.</b> Enter the inner-corner count and square size above, and tick the checklist.</li>
 <li><b>Take photos.</b> On Photos, tap <i>Take photo</i> 12–16 times, moving the board to different angles and positions each time. Or take them with the Camera app and use <i>Add from library</i>.</li>
-<li><b>Or go live</b> (hosted copy only). Tap <i>Live camera</i>, tap <i>Lock on</i>, then tap the 4 corners on the still frame. The app follows the board and measures its line bend live. Tap <i>Capture</i>, or turn on <i>Auto capture</i> and slowly move the board to new angles. Use one method for all your photos: live frames and camera photos are different sizes and cannot be mixed in one calibration.</li>
-<li><b>Mark each photo.</b> Tap a photo, then tap 4 inner corners in order: 1 and 2 at the two ends of the long row, 3 diagonally opposite 1, 4 last. The app finds the rest and says “Found 54 of 54”. If a point is off, drag it: a magnifier appears. Tap <i>Next</i> for the next photo.</li>
+<li><b>Or go live</b> (hosted copy only). Tap <i>Live camera</i> and show the whole board: the app locks on by itself. The app follows the board and measures its line bend live. Tap <i>Capture</i>, or turn on <i>Auto capture</i> and slowly move the board to new angles. Use one method for all your photos: live frames and camera photos are different sizes and cannot be mixed in one calibration.</li>
+<li><b>Check each photo.</b> The app finds the corners automatically and shows “54/54 corners” under each photo. If a photo says <i>Board not found</i>, retake it with every square visible and sharp, or tap it and mark the 4 corners yourself (where four squares meet, not the paper's corners).</li>
 <li><b>Calibrate.</b> On Calibrate, tap <i>Calibrate</i>. Check the error is under 1 px and no photo is flagged.</li>
 <li><b>Test.</b> On Test, read how much straighter the held-out lines got, and drag the slider to compare original and corrected.</li>
 <li><b>Present.</b> The Present tab has your result, talking points, a demo script and judge questions.</li></ol>
@@ -431,7 +502,7 @@ function vPhotos(){const u=usable();return`
 <div class="row"><button class="btn pri" id="openLive">Live camera</button><label class="btn acc">Take photo<input type="file" accept="image/*" capture="environment" id="inCam" hidden></label><label class="btn">Add from library<input type="file" accept="image/*" multiple id="inLib" hidden></label></div>
 <p class="sm mut" style="margin-top:10px">Tap a photo to mark its corners. Tap the Train / Test label to move a photo between the training set and the held-out test set.</p><span class="sm mut" id="busy"></span>
 ${photos.length?`<div class="grid">${photos.map(p=>`<div class="tile"><button class="open" data-open="${p.id}"><img src="${url(p)}" alt="Photo ${p.n}" loading="lazy"><span class="num">${p.n}${p.sample?' · sample':''}</span></button><div class="meta">${statusText(p)}<button class="role ${p.role}" data-role="${p.id}">${p.role==='test'?'Test':'Train'}</button></div></div>`).join('')}</div>
-<div class="row" style="margin-top:16px"><button class="btn sm" id="autoMark" ${busy?'disabled':''}>Re-find corners on all</button>${photos.some(p=>p.sample)?'<button class="btn sm" id="delSamples">Delete sample photos</button>':''}<button class="btn sm" id="delAll">Delete all</button></div>`:`<div class="note">No photos yet. Take your first checkerboard photo, or load the sample set from Setup.</div>`}</section>`}
+<div class="row" style="margin-top:16px"><button class="btn sm" id="autoMark" ${busy?'disabled':''}>Find corners on all</button>${photos.some(p=>p.sample)?'<button class="btn sm" id="delSamples">Delete sample photos</button>':''}<button class="btn sm" id="delAll">Delete all</button></div>`:`<div class="note">No photos yet. Take your first checkerboard photo, or load the sample set from Setup.</div>`}</section>`}
 function vCal(){const u=usable(),R=results;let h=`
 <section><h1>Calibrate</h1><p>Fits the camera model using only the training photos. The test photos are never seen by the fit.</p>
 <div class="stats"><div class="stat"><b>${u.train.length}</b><span>training photos ready (need 3, best 8+)</span></div><div class="stat"><b>${u.test.length}</b><span>held-out test photos ready</span></div></div>
@@ -518,10 +589,11 @@ window.addEventListener('hashchange',route);
 /* ---------- events ---------- */
 document.addEventListener('change',async e=>{const t=e.target;
  if(t.id==='cfCols'||t.id==='cfRows'||t.id==='cfSq'){const v=parseFloat(t.value);if(!(v>0))return;if(t.id==='cfSq'){cfg.sq=v;save();stale=true;return}
-  const k=t.id==='cfCols'?'cols':'rows';const iv=Math.round(v);if(iv<3||iv>20||iv===cfg[k])return;cfg[k]=iv;save();for(const p of photos)if(p.taps.length===4)await runDetect(p);pill();toast('Board size changed: corners found again');return}
+  const k=t.id==='cfCols'?'cols':'rows';const iv=Math.round(v);if(iv<3||iv>20||iv===cfg[k])return;cfg[k]=iv;save();for(const p of photos)await runDetect(p);pill();toast('Board size changed: corners found again');return}
  if(t.dataset.ck){cfg.checks[t.dataset.ck]=t.checked;save();return}
  if(t.id==='inCam'||t.id==='inLib'){const files=[...t.files];t.value='';let last=null;for(let i=0;i<files.length;i++){setBusy(`Adding photo ${i+1} of ${files.length}…`);try{last=await importFile(files[i])}catch(err){toast('Could not read one photo')}}
-  render();if(last&&files.length===1)openEd(last.id);return}
+  const added=photos.slice(-files.length),okN=added.filter(p=>p.status==='ok').length;render();
+  if(last&&files.length===1&&last.status!=='ok')openEd(last.id);else if(files.length)toast(okN===files.length?`Corners found automatically in ${okN===1?'the photo':'all '+okN+' photos'}`:`Corners found in ${okN} of ${files.length} photos. Tap the others to fix them.`);return}
  if(t.id==='mSel'){cfg.model=+t.value;save();if(results){busy='';await calibrate()}else render();return}
  if(t.id==='showL'){tv_.lines=t.checked;drawTest()}
  if(t.id==='magL'){tv_.mag=t.checked;drawTest()}});
@@ -543,7 +615,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button,[da
  if(t.dataset.role){const p=photos.find(q=>q.id===t.dataset.role);p.role=p.role==='test'?'train':'test';DB.put(p);stale=true;t.className='role '+p.role;t.textContent=p.role==='test'?'Test':'Train';pill();return}
  if(t.id==='delAll'){if(await ask(`Delete all ${photos.length} photos from this phone? This cannot be undone.`,'Delete all')){photos.forEach(p=>DB.del(p.id));photos=[];results=null;cfg.calibrated=false;save();render()}return}
  if(t.id==='delSamples'){photos.filter(p=>p.sample).forEach(p=>DB.del(p.id));photos=photos.filter(p=>!p.sample);stale=true;if(results&&results.sample){results=null;cfg.calibrated=false;save()}render();return}
- if(t.id==='autoMark'){busy='mark';t.disabled=true;for(const[i,p]of photos.entries()){if(p.taps.length===4){setBusy(`Finding corners ${i+1}/${photos.length}…`);await runDetect(p)}}busy='';render();return}
+ if(t.id==='autoMark'){busy='mark';t.disabled=true;for(const[i,p]of photos.entries()){setBusy(`Finding corners ${i+1}/${photos.length}…`);await tick();await runDetect(p)}busy='';render();const nf=photos.filter(p=>p.status!=='ok').length;toast(nf?`${nf} photo${nf>1?'s':''} still need fixing: tap ${nf>1?'them':'it'}`:'Corners found in every photo');return}
  if(t.id==='doCal'){await calibrate();return}
  if(t.dataset.tv){tv_.id=t.dataset.tv;document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===t));drawTest();return}
  if(t.id==='cpCsv'){copy(csv(),'#csvOut');return}
@@ -584,7 +656,7 @@ ${inFrame?'<p class="sm mut" style="margin-top:8px">Inside Claude only exported 
 <p class="sm mut">Keep faces out of the training images.</p></details></section>`}
 
 /* ---------- live camera ---------- */
-const live={on:false,stream:null,W:0,H:0,img:null,g:null,taps:null,corners:null,ok:0,lost:0,frozen:false,placing:[],fG:null,fImg:null,busy:false,count:0,lastCap:0,lastPose:null,map:null,mapKey:''};
+const live={on:false,stream:null,W:0,H:0,img:null,g:null,taps:null,corners:null,ok:0,lost:0,frozen:false,placing:[],fG:null,fImg:null,busy:false,count:0,lastCap:0,lastPose:null,map:null,mapKey:'',lastAuto:0,found:null};
 const work=document.createElement('canvas'),wctx=work.getContext('2d',{willReadFrequently:true});
 async function openLive(){
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){await ask(inFrame?'Claude blocks the camera on this page. Open your hosted copy of this app (your https link) for live mode, or use Take photo here.':'This browser has no camera access. Open the page over https in Safari or Chrome.','OK',true);return}
@@ -600,7 +672,7 @@ function closeLive(){live.on=false;if(live.stream)live.stream.getTracks().forEac
 function lvMsg(){const n=live.placing.length,C=cfg.cols,R=cfg.rows;let m;
  if(live.frozen)m=[`Frame frozen. Tap inner corner 1 of the ${C} × ${R} grid.`,`Tap corner 2: the other end of the row with ${C} corners.`,`Tap corner 3: diagonally opposite corner 1.`,`Tap corner 4: the last corner.`][n]||'Finding corners…';
  else if(live.taps)m=live.ok?'Tracking the board. Move it slowly to a new angle, then Capture.':'Board lost for a moment. Hold it steady…';
- else m='Hold the board in view, then tap Lock on (or tap the picture) and tap its 4 corners.';
+ else m=live.found?(live.found[0]*live.found[1]<C*R?'Part of the board is outside the picture or hidden. Show the whole board.':`I can see a ${live.found[0]} × ${live.found[1]} grid, but Setup says ${C} × ${R}. Check Setup.`):'Show the whole board, flat and in focus. The app locks on by itself.';
  $('#lvMsg').textContent=m;$('#lvLock').textContent=live.taps?'Unlock':live.frozen?'Cancel':'Lock on'}
 function ensureMap(){if(!results)return null;const key=results.when+':'+live.W+'x'+live.H+':'+results.mi;if(live.mapKey===key)return live.map;live.mapKey=key;live.map=null;
  if(results.W!==live.W||results.H!==live.H)return null;const p=results.models[results.mi].intr,W=live.W,H=live.H,mx=new Float32Array(W*H),my=new Float32Array(W*H);
@@ -612,6 +684,9 @@ function loop(){if(!live.on)return;requestAnimationFrame(loop);const v=$('#lvVid
  try{wctx.drawImage(v,0,0,live.W,live.H);const img=wctx.getImageData(0,0,live.W,live.H),d=img.data,g=live.g;for(let i=0;i<g.length;i++)g[i]=0.299*d[i*4]+0.587*d[i*4+1]+0.114*d[i*4+2];live.img=img;
   if(live.taps){const C=cfg.cols,N=C*cfg.rows,c=detect(g,live.W,live.H,live.taps,C,cfg.rows),ok=c?c.filter(q=>q[2]).length:0;
    if(c&&ok>=0.6*N){live.corners=c;live.ok=ok;live.taps=[c[0],c[C-1],c[N-1],c[N-C]].map(q=>[q[0],q[1]]);live.lost=0}else{live.ok=0;live.corners=null;if(++live.lost>25){live.taps=null}}lvMsg()}
+  else if(performance.now()-live.lastAuto>350){live.lastAuto=performance.now();const C=cfg.cols,N=C*cfg.rows,a=autoFind(g,live.W,live.H,C,cfg.rows);
+   if(a&&a.taps){const c=detect(g,live.W,live.H,a.taps,C,cfg.rows),ok=c?c.filter(q=>q[2]).length:0;if(c&&ok>=0.8*N){live.corners=c;live.ok=ok;live.taps=[c[0],c[C-1],c[N-1],c[N-C]].map(q=>[q[0],q[1]]);live.lost=0}}
+   live.found=a&&!a.taps?a.found:null;lvMsg()}
   drawLive(img);tmTick();autoCap()}finally{live.busy=false}}
 function drawLive(img){const c=$('#lvc'),x=c.getContext('2d'),N=cfg.cols*cfg.rows,M=$('#lvCor').checked?ensureMap():null,intr=M?results.models[results.mi].intr:null;
  x.putImageData(M?remap(img,M):img,0,0);const sc=live.W/(c.clientWidth||live.W);
@@ -632,12 +707,13 @@ async function capture(auto){if(!live.img)return;const g=gate();if(g&&!g.ok){if(
  live.lastCap=performance.now();if(live.corners)live.lastPose=pose(live.corners);const img=live.img,taps=live.taps?live.taps.map(q=>q.slice()):[],cv=document.createElement('canvas');cv.width=live.W;cv.height=live.H;cv.getContext('2d').putImageData(img,0,0);
  const fl=$('#flash');fl.style.opacity=.7;setTimeout(()=>fl.style.opacity=0,120);
  const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.92));const p=addPhoto({blob,w:live.W,h:live.H,sample:false,taps});
- if(p.taps.length===4)await runDetect(p);live.count++;$('#lvCount').textContent=live.count+' captured';
+ await runDetect(p);live.count++;$('#lvCount').textContent=live.count+' captured';
  toast(p.status==='ok'?`Photo ${p.n} saved: ${okCount(p)} corners`:`Photo ${p.n} saved. Mark its corners on the Photos tab.`)}
 function freeze(){if(!live.img)return;live.frozen=true;live.placing=[];live.taps=null;live.corners=null;live.fG=Float32Array.from(live.g);live.fImg=live.img;drawLive(live.fImg);lvMsg()}
 $('#lvc').addEventListener('pointerdown',e=>{if(!live.on)return;e.preventDefault();if(live.taps)return;if(!live.frozen)freeze();if(!live.frozen)return;
  const c=$('#lvc'),r=c.getBoundingClientRect();live.placing.push([(e.clientX-r.left)*live.W/r.width,(e.clientY-r.top)*live.H/r.height]);drawLive(live.fImg);lvMsg();
- if(live.placing.length===4){const C=cfg.cols,N=C*cfg.rows,cs=detect(live.fG,live.W,live.H,live.placing,C,cfg.rows),ok=cs?cs.filter(q=>q[2]).length:0;
+ if(live.placing.length===4){const C=cfg.cols,N=C*cfg.rows;let cs=null,ok=-1;const tryT=t=>{const c=detect(live.fG,live.W,live.H,t,C,cfg.rows),k=c?c.filter(q=>q[2]).length:0;if(k>ok){ok=k;cs=c}};
+  tryT(live.placing);if(ok<0.6*N)tapOrders(live.placing).forEach(tryT);if(ok<0.6*N){const a=autoFind(live.fG,live.W,live.H,C,cfg.rows);if(a&&a.taps)tryT(a.taps)}
   if(cs&&ok>=0.6*N){live.taps=[cs[0],cs[C-1],cs[N-1],cs[N-C]].map(q=>[q[0],q[1]]);live.corners=cs;live.ok=ok;live.lost=0;live.placing=[];live.frozen=false;lvMsg()}
   else{live.placing=[];toast(`Only ${ok} of ${N} corners found. Tap the 4 corners again.`);drawLive(live.fImg);lvMsg()}}});
 $('#lvLock').onclick=()=>{if(live.taps){live.taps=null;live.corners=null}else if(live.frozen){live.frozen=false;live.placing=[]}else freeze();lvMsg()};
@@ -649,13 +725,15 @@ document.addEventListener('input',e=>{if(e.target.id==='tmThr'){cfg.tmThr=e.targ
 /* ---------- corner editor ---------- */
 const ed={p:null,bmp:null,drag:-1,last:null};
 async function openEd(id){const p=photos.find(q=>q.id===id);if(!p)return;ed.p=p;$('#ed').classList.add('show');document.body.style.overflow='hidden';
- $('#edTitle').textContent=`Photo ${p.n} of ${photos.length}${p.sample?' · sample':''}`;edRole();ed.bmp=await bitmap(p);const c=$('#edc');c.width=p.w;c.height=p.h;drawEd()}
+ $('#edTitle').textContent=`Photo ${p.n} of ${photos.length}${p.sample?' · sample':''}`;edRole();ed.bmp=await bitmap(p);const c=$('#edc');c.width=p.w;c.height=p.h;drawEd();
+ if(p.status!=='ok'&&p.status!=='nf'&&!p.taps.length){$('#edMsg').textContent='Looking for the board…';await tick();await runDetect(p);if(ed.p===p)drawEd()}}
 function edRole(){const b=$('#edRole');b.textContent=ed.p.role==='test'?'Test':'Train';b.className='role '+ed.p.role}
 function closeEd(){$('#ed').classList.remove('show');document.body.style.overflow='';ed.p=null;render()}
 function edMsg(){const p=ed.p,n=p.taps.length,C=cfg.cols,R=cfg.rows;
- const m=[`Tap inner corner 1: any corner of the ${C} × ${R} grid of inner corners.`,`Tap corner 2: the other end of the row with ${C} inner corners.`,`Tap corner 3: diagonally opposite corner 1.`,`Tap corner 4: the last corner of the grid.`];
- if(n<4)return m[n];if(p.status==='ok')return`<span class="st-ok">Found ${okCount(p)} of ${C*R} corners.</span> Drag a numbered point to adjust it.`;
- if(p.status==='fail')return`<span class="st-bad">Only ${okCount(p)} of ${C*R} corners found.</span> Check the numbered points sit on inner corners, or try Swap rows/cols.`;return'Finding corners…'}
+ const m=[`Tap inner corner 1: a point where four squares meet, at one corner of the ${C} × ${R} grid. Not the corner of the paper.`,`Tap corner 2: the other end of the row with ${C} inner corners.`,`Tap corner 3: diagonally opposite corner 1.`,`Tap corner 4: the last corner of the grid.`];
+ if(n<4){if(p.status==='nf')return(p.found?(p.found[0]*p.found[1]<C*R?`<span class="st-bad">Only part of the board is visible (${p.found[0]} × ${p.found[1]} corners).</span> Retake the photo with the whole board inside the picture.`:`<span class="st-bad">Found a ${p.found[0]} × ${p.found[1]} grid, but Setup says ${C} × ${R}.</span> Check the numbers on Setup.`):`<span class="st-bad">The board was not found automatically.</span> Retake it with every square visible and sharp, or tap the corners yourself. `)+(p.found?'':m[n]);return m[n]+(n?'':' Or tap Auto-find.')}
+ if(p.status==='ok')return`<span class="st-ok">Found ${okCount(p)} of ${C*R} corners.</span> Drag a numbered point to adjust it.`;
+ if(p.status==='fail')return`<span class="st-bad">Only ${okCount(p)} of ${C*R} corners found.</span> Tap Auto-find, or put the numbered points where four squares meet.`;return'Finding corners…'}
 function drawEd(){const p=ed.p;if(!p||!ed.bmp)return;const c=$('#edc'),x=c.getContext('2d');x.drawImage(ed.bmp,0,0,p.w,p.h);const sc=p.w/(c.clientWidth||p.w);
  if(p.corners){drawRows(x,p,q=>[q[0],q[1]],sc,'rows');x.strokeStyle='#ff1744';x.lineWidth=2*sc;p.corners.forEach(q=>{if(!q[2]){const r=5*sc;x.beginPath();x.moveTo(q[0]-r,q[1]-r);x.lineTo(q[0]+r,q[1]+r);x.moveTo(q[0]+r,q[1]-r);x.lineTo(q[0]-r,q[1]+r);x.stroke()}})}
  p.taps.forEach((q,i)=>{x.lineWidth=3*sc;x.strokeStyle='#fff';x.beginPath();x.arc(q[0],q[1],13*sc,0,7);x.stroke();x.strokeStyle='#ff4d00';x.lineWidth=2.5*sc;x.beginPath();x.arc(q[0],q[1],13*sc,0,7);x.stroke();
@@ -677,6 +755,7 @@ edc.addEventListener('pointerup',endDrag);edc.addEventListener('pointercancel',e
 $('#edBack').onclick=closeEd;
 $('#edRole').onclick=()=>{ed.p.role=ed.p.role==='test'?'train':'test';DB.put(ed.p);stale=true;edRole()};
 $('#edUndo').onclick=()=>{if(!ed.p.taps.length)return;ed.p.taps.pop();ed.p.corners=null;ed.p.status='none';stale=true;DB.put(ed.p);drawEd()};
+$('#edAuto').onclick=async()=>{const p=ed.p;if(!p)return;p.taps=[];p.corners=null;p.status='none';$('#edMsg').textContent='Looking for the board…';await tick();await runDetect(p);if(ed.p===p){drawEd();toast(p.status==='ok'?`Found all ${okCount(p)} corners`:'Board not found in this photo')}};
 $('#edSwap').onclick=async()=>{const t=ed.p.taps;if(t.length!==4){toast('Place all 4 points first');return}ed.p.taps=[t[0],t[3],t[2],t[1]];await runDetect(ed.p);drawEd()};
 $('#edDel').onclick=async()=>{const p=ed.p;if(!await ask(`Delete photo ${p.n}? This cannot be undone.`,'Delete'))return;const i=photos.indexOf(p);photos.splice(i,1);DB.del(p.id);stale=true;if(photos.length)openEd(photos[Math.min(i,photos.length-1)].id);else closeEd()};
 const step=d=>{const i=photos.indexOf(ed.p);const j=i+d;if(j>=0&&j<photos.length)openEd(photos[j].id)};
