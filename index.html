@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lens Distortion Calibrator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a precise lab instrument, calm and clinical, readable in a loud fair hall
+   IDEA: a camera-calibration target: black-and-white checker squares and crosshair marks
+   PICTURE: a barrel-distorted checkerboard that straightens when the model corrects it
+   COLOUR and TYPE: white field, black ink, signal-orange marker accent; Archivo throughout
+   LAYOUT: phone-first single column, ruled sections, sticky bottom tab bar */
+:root{--bg:#fff;--ink:#111;--mut:#5b5b62;--soft:#f1f1f3;--line:#dcdce0;--acc:#ff4d00;--ok:#0b8a55;--bad:#c8102e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e0e10;--ink:#f1f1f1;--mut:#a3a3ab;--soft:#1a1a1d;--line:#303036;--ok:#3fcf8e;--bad:#ff6b7d;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e0e10;--ink:#f1f1f1;--mut:#a3a3ab;--soft:#1a1a1d;--line:#303036;--ok:#3fcf8e;--bad:#ff6b7d;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,-apple-system,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:2px solid var(--ink);padding:calc(8px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 8px max(16px,env(safe-area-inset-left));display:flex;align-items:center;gap:10px}
+header b{font-stretch:112%;font-weight:800;font-size:16px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{font-size:13px;border:1.5px solid var(--ink);border-radius:99px;padding:2px 10px;white-space:nowrap;font-variant-numeric:tabular-nums}
+main{max-width:760px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left)) 24px}
+section{padding:22px 0;border-bottom:1px solid var(--line)}
+section:last-child{border-bottom:0}
+h1{font-size:clamp(30px,7vw,44px);line-height:1.05;font-stretch:112%;font-weight:800;margin:6px 0 10px;text-wrap:balance}
+h2{font-size:22px;line-height:1.15;font-stretch:108%;font-weight:800;margin:0 0 10px}
+h3{font-size:17px;margin:14px 0 4px}
+p{margin:0 0 10px}.mut{color:var(--mut)}.sm{font-size:13px}
+.lead{font-size:17px}
+.kicker{font-size:13px;font-weight:700;color:var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);font:700 16px Archivo,system-ui,sans-serif;cursor:pointer;text-decoration:none;-webkit-tap-highlight-color:transparent}
+.btn.pri{background:var(--ink);color:var(--bg)}
+.btn.acc{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.btn:disabled{opacity:.4}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input[type=number],input[type=url],select{font:16px Archivo,system-ui,sans-serif;min-height:44px;padding:0 10px;border:1.5px solid var(--ink);border-radius:10px;background:var(--bg);color:var(--ink);width:100%}
+.fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.fields label{font-size:13px;font-weight:700;display:grid;gap:4px}
+.check{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.check input{width:22px;height:22px;margin:1px 0 0;accent-color:var(--acc);flex:none}
+ol.steps{padding-left:22px;margin:0}ol.steps li{margin:0 0 8px}
+.hero-pic{background:var(--soft);border-radius:14px;padding:12px;margin:14px 0 6px}
+.hero-pic svg{display:block;width:100%;height:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:14px}
+.tile{border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:var(--soft)}
+.tile .open{display:block;width:100%;padding:0;border:0;background:none;cursor:pointer;position:relative}
+.tile img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+.tile .num{position:absolute;left:6px;top:6px;background:var(--ink);color:var(--bg);font-size:13px;font-weight:700;border-radius:6px;padding:1px 7px}
+.tile .meta{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 8px;font-size:13px}
+.st-ok{color:var(--ok);font-weight:700}.st-bad{color:var(--bad);font-weight:700}
+.role{min-height:36px;border-radius:99px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);font:700 13px Archivo,sans-serif;padding:0 12px;cursor:pointer}
+.role.test{background:var(--acc);border-color:var(--acc);color:#fff}
+.big{font-size:clamp(44px,13vw,72px);font-weight:800;font-stretch:115%;line-height:1;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.stat{background:var(--soft);border-radius:12px;padding:12px}
+.stat b{display:block;font-size:clamp(17px,5vw,24px);font-variant-numeric:tabular-nums;font-stretch:100%;white-space:nowrap}
+.stat span{font-size:13px;color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:700}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.best td{font-weight:800}
+.scroll{overflow-x:auto}
+.bars{display:grid;gap:8px;margin:10px 0}
+.bar{display:grid;grid-template-columns:5.5em minmax(0,1fr) 4.8em;gap:8px;align-items:center;font-size:13px}
+.bar .tr{height:14px;background:var(--soft);border-radius:4px;overflow:hidden;position:relative}
+.bar .fl{height:100%;background:var(--ink);border-radius:4px}
+.bar .fl.a{background:var(--acc)}.bar .fl.o{background:var(--ok)}
+.bar .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{background:var(--soft);border-left:4px solid var(--acc);padding:10px 12px;border-radius:0 10px 10px 0;margin:10px 0;font-size:15px}
+.warn{border-left-color:var(--bad)}
+.flag{color:var(--bad);font-weight:700}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}
+.chip{flex:none;min-height:40px;border-radius:99px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);font:700 14px Archivo,sans-serif;padding:0 14px;cursor:pointer}
+.chip.on{background:var(--ink);color:var(--bg)}
+.cmp{position:relative;border-radius:12px;overflow:hidden;background:#000;touch-action:pan-y}
+.cmp canvas{display:block;width:100%;height:auto}
+.cmp canvas.top{position:absolute;inset:0}
+.cmp .lbl{position:absolute;top:8px;font-size:13px;font-weight:700;background:rgba(0,0,0,.65);color:#fff;padding:2px 8px;border-radius:6px}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:44px}
+details{border-top:1px solid var(--line);padding:10px 0}
+summary{font-weight:700;cursor:pointer;min-height:32px}
+.demo-lab{display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg);border-top:2px solid var(--ink);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:60px;color:var(--mut);text-decoration:none;font-size:12px;font-weight:700}
+nav a svg{width:24px;height:24px}
+nav a.on{color:var(--ink)}nav a.on svg{color:var(--acc)}
+#ed{position:fixed;inset:0;z-index:50;background:var(--bg);display:none;flex-direction:column}
+#ed.show{display:flex}
+#ed .top{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;border-bottom:1px solid var(--line)}
+#ed .top b{flex:1;text-align:center;font-variant-numeric:tabular-nums}
+#ed .stage{flex:1;display:flex;align-items:center;justify-content:center;padding:8px;position:relative;overflow:hidden;min-height:0}
+#edc{max-width:100%;max-height:100%;touch-action:none;display:block;border-radius:6px}
+#loupe{position:absolute;top:12px;width:132px;height:132px;border-radius:50%;border:3px solid var(--acc);box-shadow:0 4px 14px rgba(0,0,0,.35);display:none;pointer-events:none;background:#000}
+#ed .msg{padding:8px 14px;font-size:15px;min-height:48px}
+#ed .bot{display:flex;flex-wrap:wrap;gap:8px;padding:8px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+#ed .bot .btn{flex:1 1 auto}
+#live{position:fixed;inset:0;z-index:55;background:#000;color:#fff;display:none;flex-direction:column}
+#live.show{display:flex}
+#live .top{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
+#live .top b{flex:1;text-align:center}
+#live .btn{background:#111;color:#fff;border-color:#fff}#live .btn.acc{background:var(--acc);border-color:var(--acc)}
+#live .pill{border-color:#fff}
+#live .stage{flex:1;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;min-height:0;padding:4px}
+#lvc{max-width:100%;max-height:100%;touch-action:none;display:block}
+#lvMsg{padding:6px 14px;font-size:15px;min-height:44px}
+#lvStats{padding:4px 14px;font-size:14px;font-variant-numeric:tabular-nums;min-height:26px}
+#lvTM{position:absolute;left:12px;top:12px;font-weight:800;font-size:15px;padding:4px 10px;border-radius:8px;background:rgba(0,0,0,.7)}
+#lvTM.good{background:#0b8a55}#lvTM.bad{background:#c8102e}
+#live .bot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px calc(10px + env(safe-area-inset-bottom))}
+#live .bot .btn{flex:1 1 auto}
+.tog{display:flex;gap:6px;align-items:center;font-size:14px;font-weight:700;min-height:44px}
+.tog input{width:20px;height:20px;accent-color:var(--acc)}
+#lvVideo{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+#modal{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center}
+#modal.show{display:flex}
+#modal .box{background:var(--bg);width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:700;z-index:70;display:none;max-width:90vw}
+textarea.out{width:100%;min-height:140px;font:13px ui-monospace,monospace;border:1.5px solid var(--ink);border-radius:10px;padding:8px;background:var(--bg);color:var(--ink)}
+@media (max-width:420px){.fields{grid-template-columns:1fr 1fr}.fields label:last-child{grid-column:1/-1}}
+@media (prefers-reduced-motion:no-preference){.tile,.btn{transition:transform .12s}.btn:active{transform:scale(.97)}}
+</style></head>
+<body>
+<header><b>Lens Calibrator</b><span class="pill" id="pill">0 photos</span></header>
+<main id="view"><section><p class="kicker">Project 03 · Computer vision</p><h1>Tabletop Lens Distortion Calibrator</h1><p>Loading…</p></section></main>
+
+<nav id="nav">
+<a href="#setup" data-t="setup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>Setup</a>
+<a href="#photos" data-t="photos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>Photos</a>
+<a href="#calibrate" data-t="calibrate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>Calibrate</a>
+<a href="#test" data-t="test"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20c4-8 14-8 18 0" /><path d="M3 12h18" stroke-dasharray="3 3"/></svg>Test</a>
+<a href="#present" data-t="present"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v11H4zM12 15v5M8 20h8"/></svg>Present</a>
+</nav>
+
+<div id="ed" role="dialog" aria-label="Mark corners">
+ <div class="top"><button class="btn sm" id="edBack">Done</button><b id="edTitle">Photo</b><button class="role" id="edRole">Train</button></div>
+ <div class="msg" id="edMsg"></div>
+ <div class="stage" id="edStage"><canvas id="edc" width="4" height="3"></canvas><canvas id="loupe" width="264" height="264"></canvas></div>
+ <div class="bot">
+  <button class="btn sm" id="edPrev">‹ Prev</button>
+  <button class="btn sm" id="edUndo">Undo point</button>
+  <button class="btn sm" id="edSwap">Swap rows/cols</button>
+  <button class="btn sm" id="edDel">Delete</button>
+  <button class="btn sm" id="edNext">Next ›</button>
+ </div>
+</div>
+<div id="live" role="dialog" aria-label="Live camera">
+ <div class="top"><button class="btn sm" id="lvClose">Close</button><b>Live camera</b><span class="pill" id="lvCount">0 captured</span></div>
+ <div id="lvMsg"></div>
+ <div class="stage"><canvas id="lvc" width="4" height="3"></canvas><span id="lvTM" hidden></span><div id="flash"></div></div>
+ <div id="lvStats"></div>
+ <div class="bot"><button class="btn sm" id="lvLock">Lock on</button><button class="btn sm acc" id="lvCap">Capture</button><label class="tog"><input type="checkbox" id="lvCor">Corrected</label><label class="tog"><input type="checkbox" id="lvAuto">Auto capture</label></div>
+</div>
+<video id="lvVideo" playsinline muted></video>
+<div id="modal"><div class="box"><p id="mMsg" class="lead"></p><div class="row"><button class="btn pri" id="mOk">OK</button><button class="btn" id="mNo">Cancel</button></div></div></div>
+<div id="toast"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const MAXS=1280;
+const MODELS=[
+ {name:'Pinhole (no distortion)',short:'Pinhole',free:[0,1,2,3],desc:'Focal length and centre only. The baseline: assumes a perfect lens.'},
+ {name:'Radial k1',short:'k1',free:[0,1,2,3,4],desc:'One radial term. Captures most barrel or pincushion bending.'},
+ {name:'Radial k1, k2',short:'k1 k2',free:[0,1,2,3,4,5],desc:'Two radial terms for stronger bending near the edges.'},
+ {name:'Radial + tangential (k1, k2, p1, p2)',short:'k1 k2 p1 p2',free:[0,1,2,3,4,5,6,7],desc:'Adds tilt between lens and sensor. A common default.'},
+ {name:'Full (k1, k2, k3, p1, p2)',short:'+ k3',free:[0,1,2,3,4,5,6,7,8],desc:'OpenCV\'s full 5-term model. May overfit with few photos.'}];
+const PN=['fx','fy','cx','cy','k1','k2','p1','p2','k3'];
+const SAMPLE_T=[1010,1006,646,478,-0.18,0.05,0.0006,-0.0004,0];
+const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+let cfg=Object.assign({cols:9,rows:6,sq:25,checks:{},model:3,calibrated:false,tmUrl:'',tmGood:'',tmThr:0.8,tmGate:true},load('lc-cfg')||{});
+const save=()=>{try{localStorage.setItem('lc-cfg',JSON.stringify(cfg))}catch(e){}};
+let photos=[],results=null,stale=false,tab='setup',busy='';
+const urls=new Map(),grays=new Map(),bmps=new Map();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f=(x,d=2)=>{if(!Number.isFinite(x))return'–';let t=x.toFixed(d);if(/^-0\.?0*$/.test(t))t=t.slice(1);return t.replace('-','−')};
+const sd=x=>Number.isFinite(x)?(x===0?'0':Math.abs(x)>=10?x.toFixed(1):x.toPrecision(2)):'fixed';
+const tick=()=>new Promise(r=>setTimeout(r,0));
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display='none',2600)}
+function ask(msg,ok='OK',solo=false){return new Promise(res=>{$('#mMsg').textContent=msg;$('#mOk').textContent=ok;$('#mNo').hidden=solo;$('#modal').classList.add('show');const done=v=>{$('#modal').classList.remove('show');res(v)};$('#mOk').onclick=()=>done(true);$('#mNo').onclick=()=>done(false)})}
+
+/* ---------- storage (IndexedDB) ---------- */
+const DB={db:null,
+ open(){return new Promise(res=>{try{const r=indexedDB.open('lens-cal',1);r.onupgradeneeded=()=>r.result.createObjectStore('photos',{keyPath:'id'});r.onsuccess=()=>{this.db=r.result;res(true)};r.onerror=()=>res(false)}catch(e){res(false)}})},
+ put(p){if(!this.db)return;try{const{url,...rec}=p;this.db.transaction('photos','readwrite').objectStore('photos').put(rec)}catch(e){}},
+ del(id){if(!this.db)return;try{this.db.transaction('photos','readwrite').objectStore('photos').delete(id)}catch(e){}},
+ all(){return new Promise(res=>{if(!this.db)return res([]);try{const r=this.db.transaction('photos').objectStore('photos').getAll();r.onsuccess=()=>res(r.result||[]);r.onerror=()=>res([])}catch(e){res([])}})}};
+
+/* ---------- small linear algebra ---------- */
+function solveFlat(M,b,n){const x=Float64Array.from(b);
+ for(let c=0;c<n;c++){let p=c,mx=Math.abs(M[c*n+c]);for(let r=c+1;r<n;r++){const v=Math.abs(M[r*n+c]);if(v>mx){mx=v;p=r}}
+  if(!(mx>1e-300))return null;
+  if(p!==c){for(let k=0;k<n;k++){const t=M[c*n+k];M[c*n+k]=M[p*n+k];M[p*n+k]=t}const t=x[c];x[c]=x[p];x[p]=t}
+  const d=M[c*n+c];for(let r=c+1;r<n;r++){const fct=M[r*n+c]/d;if(fct){for(let k=c;k<n;k++)M[r*n+k]-=fct*M[c*n+k];x[r]-=fct*x[c]}}}
+ for(let r=n-1;r>=0;r--){let s=x[r];for(let k=r+1;k<n;k++)s-=M[r*n+k]*x[k];x[r]=s/M[r*n+r]}
+ return x.every(Number.isFinite)?x:null}
+function lsq(rows,rhs){const n=rows[0].length,A=new Float64Array(n*n),b=new Float64Array(n);
+ rows.forEach((r,k)=>{for(let i=0;i<n;i++){b[i]+=r[i]*rhs[k];for(let j=0;j<n;j++)A[i*n+j]+=r[i]*r[j]}});return solveFlat(A,b,n)}
+const mul3=(a,b)=>{const o=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)o[i*3+j]=a[i*3]*b[j]+a[i*3+1]*b[3+j]+a[i*3+2]*b[6+j];return o};
+function inv3(m){const[a,b,c,d,e,g,h,i,k]=m;const A=e*k-g*i,B=-(d*k-g*h),C=d*i-e*h;const det=a*A+b*B+c*C;if(!det)return null;
+ return[A/det,-(b*k-c*i)/det,(b*g-c*e)/det,B/det,(a*k-c*h)/det,-(a*g-c*d)/det,C/det,-(a*i-b*h)/det,(a*e-b*d)/det]}
+const applyH=(H,x,y)=>{const w=H[6]*x+H[7]*y+H[8];return[(H[0]*x+H[1]*y+H[2])/w,(H[3]*x+H[4]*y+H[5])/w]};
+function homography(src,dst){
+ const norm=pts=>{let mx=0,my=0;pts.forEach(p=>{mx+=p[0];my+=p[1]});mx/=pts.length;my/=pts.length;let d=0;pts.forEach(p=>d+=Math.hypot(p[0]-mx,p[1]-my));d/=pts.length;const s=Math.SQRT2/(d||1);return{T:[s,0,-s*mx,0,s,-s*my,0,0,1],p:pts.map(q=>[s*(q[0]-mx),s*(q[1]-my)])}};
+ const a=norm(src),b=norm(dst),rows=[],rhs=[];
+ a.p.forEach((s,i)=>{const[x,y]=s,[u,v]=b.p[i];rows.push([x,y,1,0,0,0,-u*x,-u*y]);rhs.push(u);rows.push([0,0,0,x,y,1,-v*x,-v*y]);rhs.push(v)});
+ const h=lsq(rows,rhs);if(!h)return null;const Ti=inv3(b.T);if(!Ti)return null;
+ return mul3(mul3(Ti,[...h,1]),a.T)}
+function rod(r){const th=Math.hypot(r[0],r[1],r[2]);if(th<1e-12)return[1,0,0,0,1,0,0,0,1];const x=r[0]/th,y=r[1]/th,z=r[2]/th,c=Math.cos(th),s=Math.sin(th),v=1-c;
+ return[c+x*x*v,x*y*v-z*s,x*z*v+y*s,y*x*v+z*s,c+y*y*v,y*z*v-x*s,z*x*v-y*s,z*y*v+x*s,c+z*z*v]}
+function unrod(R){const c=Math.max(-1,Math.min(1,(R[0]+R[4]+R[8]-1)/2)),th=Math.acos(c);if(th<1e-9)return[0,0,0];
+ if(Math.PI-th<1e-4){const x=Math.sqrt(Math.max(0,(R[0]+1)/2)),y=Math.sqrt(Math.max(0,(R[4]+1)/2))*(R[1]>=0?1:-1),z=Math.sqrt(Math.max(0,(R[8]+1)/2))*(R[2]>=0?1:-1);return[x*th,y*th,z*th]}
+ const s=2*Math.sin(th);return[(R[7]-R[5])/s*th,(R[2]-R[6])/s*th,(R[3]-R[1])/s*th]}
+
+/* ---------- camera model (same as OpenCV) ---------- */
+function distortN(p,x,y){const r2=x*x+y*y,rad=1+p[4]*r2+p[5]*r2*r2+p[8]*r2*r2*r2;
+ return[p[0]*(x*rad+2*p[6]*x*y+p[7]*(r2+2*x*x))+p[2],p[1]*(y*rad+p[6]*(r2+2*y*y)+2*p[7]*x*y)+p[3]]}
+function undistN(p,u,v,its=20){const xd=(u-p[2])/p[0],yd=(v-p[3])/p[1];let x=xd,y=yd;
+ for(let i=0;i<its;i++){const r2=x*x+y*y,rad=1+p[4]*r2+p[5]*r2*r2+p[8]*r2*r2*r2;x=(xd-(2*p[6]*x*y+p[7]*(r2+2*x*x)))/rad;y=(yd-(p[6]*(r2+2*y*y)+2*p[7]*x*y))/rad}return[x,y]}
+const undistPx=(p,u,v)=>{const[x,y]=undistN(p,u,v);return[p[0]*x+p[2],p[1]*y+p[3]]};
+
+/* ---------- corner finding ---------- */
+function subpix(g,W,H,x,y,w){let cx=x,cy=y;const s2=2*(w*0.6)**2;
+ for(let it=0;it<30;it++){const ix=Math.round(cx),iy=Math.round(cy);if(ix-w-1<0||iy-w-1<0||ix+w+1>=W||iy+w+1>=H)return null;
+  let a=0,b=0,c=0,bx=0,by=0;
+  for(let dy=-w;dy<=w;dy++){const yy=iy+dy,ry=(yy-cy)**2;for(let dx=-w;dx<=w;dx++){const xx=ix+dx,k=yy*W+xx;
+   const gx=(g[k+1]-g[k-1])*.5,gy=(g[k+W]-g[k-W])*.5,wt=Math.exp(-((xx-cx)**2+ry)/s2);
+   const gxx=wt*gx*gx,gxy=wt*gx*gy,gyy=wt*gy*gy;a+=gxx;b+=gxy;c+=gyy;bx+=gxx*xx+gxy*yy;by+=gxy*xx+gyy*yy}}
+  const det=a*c-b*b,tr=a+c;if(!(det>0))return null;const disc=Math.sqrt(Math.max(0,tr*tr/4-det));if((tr/2-disc)/(tr/2+disc)<0.03)return null;
+  const nx=(c*bx-b*by)/det,ny=(a*by-b*bx)/det,mv=Math.hypot(nx-cx,ny-cy);cx=nx;cy=ny;if(mv<0.004)break}
+ return[cx,cy]}
+function bil(g,W,H,x,y){const x0=Math.floor(x),y0=Math.floor(y);if(x0<0||y0<0||x0+1>=W||y0+1>=H)return NaN;const fx=x-x0,fy=y-y0,k=y0*W+x0;
+ return g[k]*(1-fx)*(1-fy)+g[k+1]*fx*(1-fy)+g[k+W]*(1-fx)*fy+g[k+W+1]*fx*fy}
+function detect(g,W,H,taps,C,R){
+ const obj4=[[0,0],[C-1,0],[C-1,R-1],[0,R-1]],H0=homography(obj4,taps);if(!H0)return null;
+ const N=C*R,ij=k=>[k%C,(k/C)|0],base=[];for(let k=0;k<N;k++)base.push(applyH(H0,...ij(k)));
+ const nb=(k,a,b)=>{const[i,j]=ij(k),ii=i+a,jj=j+b;return ii>=0&&ii<C&&jj>=0&&jj<R?jj*C+ii:-1};
+ const dirs=k=>{const d=(a,b)=>{let m1=nb(k,a,b),m0=nb(k,-a,-b),s=2;if(m1<0){m1=k;s=1}if(m0<0){m0=k;s=1}return[(base[m1][0]-base[m0][0])/s,(base[m1][1]-base[m0][1])/s]};return[d(1,0),d(0,1)]};
+ const spc=k=>{const[du,dv]=dirs(k);return Math.min(Math.hypot(...du),Math.hypot(...dv))};
+ const saddle=(r,k)=>{const[du,dv]=dirs(k),sm=(a,b)=>bil(g,W,H,r[0]+0.27*(a*du[0]+b*dv[0]),r[1]+0.27*(a*du[1]+b*dv[1]));
+  const A=sm(1,1),B=sm(-1,-1),Cc=sm(1,-1),D=sm(-1,1),con=Math.abs((A+B)-(Cc+D))/2;return con>18&&Math.abs(A-B)<0.9*con&&Math.abs(Cc-D)<0.9*con};
+ const pos=new Array(N).fill(null);let tries=new Array(N).fill(0);
+ // predict a corner from already-found corners nearby: perspective grid + a smoothly varying (distortion) offset
+ const local=(k,rad)=>{const pts=[];for(let b=-rad;b<=rad;b++)for(let a=-rad;a<=rad;a++){if(!a&&!b)continue;const m=nb(k,a,b);if(m<0||!pos[m])continue;pts.push([a,b,pos[m][0]-base[m][0],pos[m][1]-base[m][1]])}
+  if(!pts.length)return null;const rows=[],rx=[],ry=[];
+  pts.forEach(([a,b,ox,oy])=>{const w=1/Math.sqrt(a*a+b*b);rows.push([w,w*a,w*b]);rx.push(w*ox);ry.push(w*oy)});rows.push([0,.3,0],[0,0,.3]);rx.push(0,0);ry.push(0,0);
+  const cx=lsq(rows,rx),cy=lsq(rows,ry),s=spc(k);if(cx&&cy&&Math.hypot(cx[0],cy[0])<3*s+30)return[base[k][0]+cx[0],base[k][1]+cy[0]];
+  let sw=0,ox=0,oy=0;pts.forEach(([a,b,x,y])=>{const w=1/(a*a+b*b);sw+=w;ox+=w*x;oy+=w*y});return[base[k][0]+ox/sw,base[k][1]+oy/sw]};
+ const refineAt=(k,p,wf,mf)=>{const s=spc(k),w=Math.max(3,Math.min(22,Math.round(wf*s))),r=subpix(g,W,H,p[0],p[1],w);return r&&Math.hypot(r[0]-p[0],r[1]-p[1])<mf*s&&saddle(r,k)?r:null};
+ const grow=()=>{for(let wave=0;wave<400;wave++){let cand=[];
+   for(const rad of[1,2]){for(let k=0;k<N;k++){if(pos[k]||tries[k]>=3)continue;let has=false;for(let b=-rad;b<=rad&&!has;b++)for(let a=-rad;a<=rad;a++){const m=nb(k,a,b);if(m>=0&&pos[m]){has=true;break}}if(has)cand.push(k)}if(cand.length)break}
+   if(!cand.length)break;const add=[];
+   for(const k of cand){const pr=local(k,2);tries[k]++;if(!pr)continue;const r=refineAt(k,pr,0.35,0.4);if(r)add.push([k,r])}
+   add.forEach(([k,r])=>pos[k]=r)}};
+ const validate=()=>{const bad=new Set();
+  for(let k=0;k<N;k++){if(!pos[k])continue;const keep=pos[k];pos[k]=null;const pr=local(k,2);pos[k]=keep;if(pr&&Math.hypot(keep[0]-pr[0],keep[1]-pr[1])>0.3*spc(k))bad.add(k)}
+  for(let k=0;k<N;k++)for(let m=k+1;m<N;m++)if(pos[k]&&pos[m]&&Math.hypot(pos[k][0]-pos[m][0],pos[k][1]-pos[m][1])<0.35*Math.min(spc(k),spc(m))){bad.add(k);bad.add(m)}
+  bad.forEach(k=>pos[k]=null);return bad.size};
+ // seeds: the four tapped corners
+ [0,C-1,N-1,N-C].forEach(k=>{pos[k]=refineAt(k,base[k],0.4,0.45)});if(!pos.some(Boolean))return base.map(p=>[p[0],p[1],0]);
+ grow();validate();tries=new Array(N).fill(0);grow();validate();
+ // final polish with a small window, so the board's outer edge cannot pull the outermost corners
+ for(let k=0;k<N;k++){if(!pos[k])continue;const s=spc(k),w=Math.max(3,Math.min(7,Math.round(0.2*s))),r=subpix(g,W,H,pos[k][0],pos[k][1],w);if(r&&Math.hypot(r[0]-pos[k][0],r[1]-pos[k][1])<Math.max(1.5,0.12*s))pos[k]=r}
+ return pos.map((r,k)=>r?[r[0],r[1],1]:[base[k][0],base[k][1],0])}
+
+/* ---------- calibration (Levenberg–Marquardt bundle adjustment) ---------- */
+function bundle(views,intr0,free,poses0,maxIt=80){
+ const nI=free.length,V=views.length,n=nI+6*V,P=new Float64Array(n);free.forEach((fi,i)=>P[i]=intr0[fi]);poses0.forEach((q,k)=>{for(let a=0;a<6;a++)P[nI+6*k+a]=q[a]});
+ const offs=[];let N=0;views.forEach(v=>{offs.push(N);N+=v.obj.length*2});
+ const intrOf=Q=>{const q=intr0.slice();free.forEach((fi,i)=>q[fi]=Q[i]);return q};
+ const rv=(Q,k,intr,out,o0)=>{const v=views[k],o=nI+6*k,R=rod([Q[o],Q[o+1],Q[o+2]]),t0=Q[o+3],t1=Q[o+4],t2=Q[o+5];
+  for(let m=0;m<v.obj.length;m++){const X=v.obj[m][0],Y=v.obj[m][1],zc=R[6]*X+R[7]*Y+t2,uv=distortN(intr,(R[0]*X+R[1]*Y+t0)/zc,(R[3]*X+R[4]*Y+t1)/zc);out[o0+2*m]=uv[0]-v.img[m][0];out[o0+2*m+1]=uv[1]-v.img[m][1]}};
+ const all=Q=>{const intr=intrOf(Q),r=new Float64Array(N);for(let k=0;k<V;k++)rv(Q,k,intr,r,offs[k]);return r};
+ const ss=r=>{let s=0;for(let i=0;i<r.length;i++)s+=r[i]*r[i];return s};
+ let r=all(P),cost=ss(r),lam=1e-3;
+ const A=new Float64Array(n*n),g=new Float64Array(n),Ji=Array.from({length:nI},()=>new Float64Array(N)),Jv=views.map(v=>new Float64Array(v.obj.length*12)),t1=new Float64Array(N),t2=new Float64Array(N);
+ const build=()=>{const intr=intrOf(P);
+  for(let i=0;i<nI;i++){const s=P[i],h=1e-6*Math.max(1,Math.abs(s));P[i]=s+h;const r1=all(P);P[i]=s-h;const r2=all(P);P[i]=s;for(let q=0;q<N;q++)Ji[i][q]=(r1[q]-r2[q])/(2*h)}
+  for(let k=0;k<V;k++){const L=views[k].obj.length*2,o0=offs[k];for(let a=0;a<6;a++){const o=nI+6*k+a,s=P[o],h=1e-6*Math.max(1,Math.abs(s));P[o]=s+h;rv(P,k,intr,t1,o0);P[o]=s-h;rv(P,k,intr,t2,o0);P[o]=s;for(let q=0;q<L;q++)Jv[k][q*6+a]=(t1[o0+q]-t2[o0+q])/(2*h)}}
+  A.fill(0);g.fill(0);
+  for(let i=0;i<nI;i++){const a=Ji[i];let gs=0;for(let q=0;q<N;q++)gs+=a[q]*r[q];g[i]=gs;for(let j=0;j<=i;j++){const b=Ji[j];let s=0;for(let q=0;q<N;q++)s+=a[q]*b[q];A[i*n+j]=A[j*n+i]=s}}
+  for(let k=0;k<V;k++){const L=views[k].obj.length*2,o0=offs[k],J=Jv[k],ob=nI+6*k;
+   for(let a=0;a<6;a++){let gs=0;for(let q=0;q<L;q++)gs+=J[q*6+a]*r[o0+q];g[ob+a]=gs;
+    for(let b=0;b<=a;b++){let s=0;for(let q=0;q<L;q++)s+=J[q*6+a]*J[q*6+b];A[(ob+a)*n+ob+b]=A[(ob+b)*n+ob+a]=s}
+    for(let i=0;i<nI;i++){let s=0;const ji=Ji[i];for(let q=0;q<L;q++)s+=J[q*6+a]*ji[o0+q];A[(ob+a)*n+i]=A[i*n+ob+a]=s}}}};
+ let it=0;
+ for(;it<maxIt;it++){build();let improved=false,done=false;
+  for(let tries=0;tries<12;tries++){const M=A.slice();for(let i=0;i<n;i++)M[i*n+i]+=lam*(A[i*n+i]||1e-12);
+   const d=solveFlat(M,g.map(x=>-x),n);if(!d){lam*=10;continue}
+   const P2=P.slice();for(let i=0;i<n;i++)P2[i]+=d[i];const r2=all(P2),c2=ss(r2);
+   if(Number.isFinite(c2)&&c2<cost){done=(cost-c2)/cost<1e-10;P.set(P2);r=r2;cost=c2;lam=Math.max(lam/3,1e-9);improved=true;break}
+   lam*=4}
+  if(!improved||done)break}
+ const std=new Array(9).fill(NaN);
+ if(nI){build();const s2=cost/Math.max(1,N-n);for(let i=0;i<nI;i++){const e=new Float64Array(n);e[i]=1;const x=solveFlat(A.slice(),e,n);if(x)std[free[i]]=Math.sqrt(Math.abs(x[i]*s2))}}
+ const perView=views.map((v,k)=>{let s=0;for(let q=0;q<v.obj.length*2;q++)s+=r[offs[k]+q]**2;return Math.sqrt(s/v.obj.length)});
+ return{intr:intrOf(P),poses:views.map((v,k)=>Array.from(P.subarray(nI+6*k,nI+6*k+6))),rms:Math.sqrt(cost/(N/2)),sse:cost,perView,std,iters:it}}
+function poseInit(v,intr){const nm=v.img.map(p=>undistN(intr,p[0],p[1]));const Hn=homography(v.obj,nm);if(!Hn)return[0,0,0,0,0,1000];
+ const m1=[Hn[0],Hn[3],Hn[6]],m2=[Hn[1],Hn[4],Hn[7]],m3=[Hn[2],Hn[5],Hn[8]];let l=2/(Math.hypot(...m1)+Math.hypot(...m2));if(m3[2]*l<0)l=-l;
+ const r1=m1.map(x=>x*l),r2=m2.map(x=>x*l),t=m3.map(x=>x*l),r3=[r1[1]*r2[2]-r1[2]*r2[1],r1[2]*r2[0]-r1[0]*r2[2],r1[0]*r2[1]-r1[1]*r2[0]];
+ let R=[r1[0],r2[0],r3[0],r1[1],r2[1],r3[1],r1[2],r2[2],r3[2]];
+ for(let i=0;i<12;i++){const Ri=inv3(R);if(!Ri)break;R=R.map((x,k)=>0.5*(x+Ri[(k%3)*3+((k/3)|0)]))}
+ return[...unrod(R),...t]}
+function initIntr(views,W,H){const cx=W/2,cy=H/2;let num=0,den=0;
+ views.forEach(v=>{const Hm=homography(v.obj,v.img);if(!Hm)return;const h=[Hm[0]-cx*Hm[6],Hm[1]-cx*Hm[7],0,Hm[3]-cy*Hm[6],Hm[4]-cy*Hm[7],0,Hm[6],Hm[7]];
+  const A1=h[0]*h[1]+h[3]*h[4],B1=h[6]*h[7],A2=h[0]**2+h[3]**2-h[1]**2-h[4]**2,B2=h[6]**2-h[7]**2;num+=A1*B1+A2*B2;den+=A1*A1+A2*A2});
+ const a=-num/den;let fl=a>0?1/Math.sqrt(a):0;if(!(fl>0.3*W&&fl<5*W))fl=0.9*Math.max(W,H);return[fl,fl,cx,cy,0,0,0,0,0]}
+function lineFit(pts){const n=pts.length;let mx=0,my=0;pts.forEach(p=>{mx+=p[0];my+=p[1]});mx/=n;my/=n;let a=0,b=0,c=0;pts.forEach(p=>{const dx=p[0]-mx,dy=p[1]-my;a+=dx*dx;b+=dx*dy;c+=dy*dy});
+ const th=0.5*Math.atan2(2*b,a-c),nx=-Math.sin(th),ny=Math.cos(th);let s=0,m=0;pts.forEach(p=>{const d=(p[0]-mx)*nx+(p[1]-my)*ny;s+=d*d;m=Math.max(m,Math.abs(d))});return{rms:Math.sqrt(s/n),max:m}}
+function lineStats(p,intr){const C=cfg.cols,R=cfg.rows,c=p.corners;if(!c)return null;const pt=k=>intr?undistPx(intr,c[k][0],c[k][1]):[c[k][0],c[k][1]];const L=[];
+ for(let j=0;j<R;j++){const a=[];for(let i=0;i<C;i++){const k=j*C+i;if(c[k][2])a.push(pt(k))}if(a.length>=3)L.push(lineFit(a))}
+ for(let i=0;i<C;i++){const a=[];for(let j=0;j<R;j++){const k=j*C+i;if(c[k][2])a.push(pt(k))}if(a.length>=3)L.push(lineFit(a))}
+ if(!L.length)return null;return{rms:L.reduce((s,l)=>s+l.rms,0)/L.length,max:Math.max(...L.map(l=>l.max)),n:L.length}}
+const viewOf=p=>{const o=[],im=[];p.corners.forEach((c,k)=>{if(c[2]){o.push([(k%cfg.cols)*cfg.sq,((k/cfg.cols)|0)*cfg.sq]);im.push([c[0],c[1]])}});return{obj:o,img:im}};
+function heldOut(tviews,intr){let s=0,n=0;const per=tviews.map(v=>{const b=bundle([v],intr,[],[poseInit(v,intr)],60);s+=b.sse;n+=v.obj.length;return b.rms});return{rms:n?Math.sqrt(s/n):NaN,per}}
+
+/* ---------- images ---------- */
+const url=p=>{if(!urls.has(p.id))urls.set(p.id,URL.createObjectURL(p.blob));return urls.get(p.id)};
+async function bitmap(p){if(bmps.has(p.id))return bmps.get(p.id);let b;try{b=await createImageBitmap(p.blob)}catch(e){b=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=url(p)})}
+ if(bmps.size>4)bmps.delete(bmps.keys().next().value);bmps.set(p.id,b);return b}
+async function grayOf(p){if(grays.has(p.id))return grays.get(p.id);const b=await bitmap(p),c=document.createElement('canvas');c.width=p.w;c.height=p.h;const x=c.getContext('2d');x.drawImage(b,0,0,p.w,p.h);
+ const d=x.getImageData(0,0,p.w,p.h).data,g=new Float32Array(p.w*p.h);for(let i=0;i<g.length;i++)g[i]=0.299*d[i*4]+0.587*d[i*4+1]+0.114*d[i*4+2];
+ if(grays.size>3)grays.delete(grays.keys().next().value);grays.set(p.id,g);return g}
+async function importFile(file){let src;try{src=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){src=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=URL.createObjectURL(file)})}
+ const sw=src.width||src.naturalWidth,sh=src.height||src.naturalHeight,s=Math.min(1,MAXS/Math.max(sw,sh)),w=Math.round(sw*s),h=Math.round(sh*s);
+ const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(src,0,0,w,h);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92));
+ return addPhoto({blob,w,h,sample:false})}
+function addPhoto(o){const n=photos.reduce((m,p)=>Math.max(m,p.n),0)+1;const p=Object.assign({id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),n,role:n%4===0?'test':'train',taps:[],corners:null,status:'none'},o);photos.push(p);DB.put(p);stale=true;return p}
+async function runDetect(p){if(p.taps.length!==4){p.corners=null;p.status='none';return}const g=await grayOf(p);const c=detect(g,p.w,p.h,p.taps,cfg.cols,cfg.rows);
+ p.corners=c;const ok=c?c.filter(x=>x[2]).length:0;p.status=c&&ok>=0.8*cfg.cols*cfg.rows?'ok':'fail';p.grid=[cfg.cols,cfg.rows];DB.put(p);stale=true}
+const okCount=p=>p.corners?p.corners.filter(x=>x[2]).length:0;
+function statusText(p){const T=cfg.cols*cfg.rows;if(p.status==='ok')return`<span class="st-ok">${okCount(p)}/${T} corners</span>`;if(p.status==='fail')return`<span class="st-bad">${okCount(p)}/${T} · fix</span>`;return`<span class="mut">Tap 4 corners</span>`}
+
+/* ---------- sample photo set (computer-generated) ---------- */
+async function makeSamples(){
+ if(busy)return;busy='samples';const T=SAMPLE_T,W=1280,H=960,C=cfg.cols,Rr=cfg.rows,s=cfg.sq;let seed=11;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+ const mx=new Float32Array(W*H),my=new Float32Array(W*H);for(let v=0;v<H;v++)for(let u=0;u<W;u++){const q=undistN(T,u,v,10);mx[v*W+u]=q[0];my[v*W+u]=q[1]}
+ const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d'),im=cx.createImageData(W,H),d=im.data;
+ for(let n=0;n<12;n++){setBusy(`Making sample photo ${n+1} of 12…`);await tick();
+  let R,t;for(let tr=0;tr<400;tr++){R=rod([(rnd()-.5)*1.1,(rnd()-.5)*1.1,(rnd()-.5)*0.7]);const fr=0.45+rnd()*0.3,Z=T[0]*(C+1)*s/(fr*W),ox=(rnd()-.5)*0.55*(W/2/T[0]),oy=(rnd()-.5)*0.55*(H/2/T[1]);
+   const bc=[(C-1)*s/2,(Rr-1)*s/2];t=[Z*ox-(R[0]*bc[0]+R[1]*bc[1]),Z*oy-(R[3]*bc[0]+R[4]*bc[1]),Z-(R[6]*bc[0]+R[7]*bc[1])];
+   const okp=[[-1.9*s,-1.9*s],[(C+.9)*s,-1.9*s],[(C+.9)*s,(Rr+.9)*s],[-1.9*s,(Rr+.9)*s]].every(([X,Y])=>{const z=R[6]*X+R[7]*Y+t[2];if(z<=0)return false;const uv=distortN(T,(R[0]*X+R[1]*Y+t[0])/z,(R[3]*X+R[4]*Y+t[1])/z);return uv[0]>12&&uv[0]<W-12&&uv[1]>12&&uv[1]<H-12});if(okp)break}
+  const Mi=inv3([R[0],R[1],t[0],R[3],R[4],t[1],R[6],R[7],t[2]]);
+  for(let v=0;v<H;v++){let pX=0,pY=0,ps=1;for(let u=0;u<W;u++){const k=v*W+u,x=mx[k],y=my[k],bw=Mi[6]*x+Mi[7]*y+Mi[8],X=(Mi[0]*x+Mi[1]*y+Mi[2])/bw,Y=(Mi[3]*x+Mi[4]*y+Mi[5])/bw;
+    if(u>0)ps=Math.max(1e-3,Math.hypot(X-pX,Y-pY));pX=X;pY=Y;let I;
+    if(X>=-s&&X<=C*s&&Y>=-s&&Y<=Rr*s){const ax=X/s,ay=Y/s,fx=ax-Math.floor(ax),fy=ay-Math.floor(ay);
+     const sx=((Math.floor(ax)&1)?-1:1)*Math.min(1,2*Math.min(fx,1-fx)*s/ps),sy=((Math.floor(ay)&1)?-1:1)*Math.min(1,2*Math.min(fy,1-fy)*s/ps);I=135+100*sx*sy}
+    else if(X>=-1.8*s&&X<=(C+.8)*s&&Y>=-1.8*s&&Y<=(Rr+.8)*s)I=236;else I=88+34*(v/H)+10*Math.sin(u*0.02+v*0.004);
+    I=I*(1-0.16*(x*x+y*y))+(rnd()-.5)*7;d[k*4]=I*1.03;d[k*4+1]=I;d[k*4+2]=I*0.94;d[k*4+3]=255}}
+  cx.putImageData(im,0,0);const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.9));
+  const taps=[[0,0],[C-1,0],[C-1,Rr-1],[0,Rr-1]].map(([i,j])=>{const X=i*s,Y=j*s,z=R[6]*X+R[7]*Y+t[2],uv=distortN(T,(R[0]*X+R[1]*Y+t[0])/z,(R[3]*X+R[4]*Y+t[1])/z);return[uv[0]+(rnd()-.5)*5,uv[1]+(rnd()-.5)*5]});
+  const p=addPhoto({blob,w:W,h:H,sample:true,taps});p.role=n%4===3?'test':'train';await runDetect(p)}
+ busy='';setBusy('');toast('12 sample photos added and marked');location.hash='#photos';render()}
+function setBusy(t){const e=$('#busy');if(e)e.textContent=t}
+
+/* ---------- calibrate ---------- */
+const usable=()=>{const ok=photos.filter(p=>p.status==='ok'&&p.corners&&p.grid&&p.grid[0]===cfg.cols&&p.grid[1]===cfg.rows);const tr=ok.filter(p=>p.role==='train');const W=tr[0]?.w,H=tr[0]?.h;
+ return{train:tr.filter(p=>p.w===W&&p.h===H),test:ok.filter(p=>p.role==='test'&&p.w===W&&p.h===H),mismatch:ok.filter(p=>p.w!==W||p.h!==H).length}};
+async function calibrate(){
+ if(busy)return;const{train,test}=usable();if(train.length<3){toast('Need at least 3 marked training photos');return}
+ busy='cal';const W=train[0].w,H=train[0].h,views=train.map(viewOf),tv=test.map(viewOf);
+ let intr=initIntr(views,W,H),poses=views.map(v=>poseInit(v,intr));const models=[];
+ for(const m of MODELS){setBusy(`Fitting ${m.name}…`);await tick();const b=bundle(views,intr,m.free,poses);intr=b.intr;poses=b.poses;b.held=heldOut(tv,b.intr);models.push(b)}
+ const mi=cfg.model,M=models[mi];
+ const lines=[...train,...test].map(p=>({id:p.id,n:p.n,role:p.role,raw:lineStats(p,null),cor:lineStats(p,M.intr)}));
+ const loo=[];if(views.length>=4){for(let i=0;i<views.length;i++){setBusy(`Stability check: leaving out photo ${train[i].n}…`);await tick();
+  const b=bundle(views.filter((v,k)=>k!==i),M.intr,MODELS[mi].free,M.poses.filter((v,k)=>k!==i),40),h=heldOut(tv,b.intr);
+  const dfx=(b.intr[0]-M.intr[0])/M.intr[0]*100,dk1=b.intr[4]-M.intr[4],dc=Math.hypot(b.intr[2]-M.intr[2],b.intr[3]-M.intr[3]);
+  loo.push({n:train[i].n,dfx,dk1,dc,held:h.rms,flag:Math.abs(dfx)>2||Math.abs(dk1)>0.02+0.1*Math.abs(M.intr[4])||dc>0.02*W})}}
+ results={W,H,models,mi,train:train.map(p=>p.n),test:test.map(p=>p.n),testIds:test.map(p=>p.id),lines,loo,sample:[...train,...test].some(p=>p.sample),real:[...train,...test].some(p=>!p.sample),when:new Date()};
+ stale=false;busy='';setBusy('');cfg.calibrated=true;save();tv_.cache=new Map();render()}
+function headline(){if(!results)return null;const M=results.models[results.mi],t=results.lines.filter(l=>l.role==='test'&&l.raw&&l.cor);
+ const raw=t.length?t.reduce((s,l)=>s+l.raw.rms,0)/t.length:NaN,cor=t.length?t.reduce((s,l)=>s+l.cor.rms,0)/t.length:NaN;
+ return{M,raw,cor,imp:(1-cor/raw)*100,pin:results.models[0].held.rms,held:M.held.rms,nT:t.length}}
+
+/* ---------- drawing helpers ---------- */
+function boardSVG(k,W=640,H=420){const cols=10,rows=7,ax=1,ay=0.7,rr=ax*ax+ay*ay,sc=0.44*W/Math.max(1,1+Math.max(0,k)*1.0);let sq='';
+ const D=(x,y)=>{const r2=(x*x+y*y)/rr,m=1+k*r2;return[(W/2+x*m*sc).toFixed(1),(H/2+y*m*sc).toFixed(1)]};
+ for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const x0=-ax+2*ax*i/cols,x1=-ax+2*ax*(i+1)/cols,y0=-ay+2*ay*j/rows,y1=-ay+2*ay*(j+1)/rows,pts=[];
+  for(let s=0;s<=5;s++)pts.push(D(x0+(x1-x0)*s/5,y0));for(let s=0;s<=5;s++)pts.push(D(x1,y0+(y1-y0)*s/5));for(let s=0;s<=5;s++)pts.push(D(x1-(x1-x0)*s/5,y1));for(let s=0;s<=5;s++)pts.push(D(x0,y1-(y1-y0)*s/5));
+  sq+=`<path d="M${pts.map(p=>p.join(',')).join('L')}Z" fill="${(i+j)&1?'#fff':'#111'}"/>`}
+ const fr=[];for(let s=0;s<=40;s++)fr.push(D(-ax+2*ax*s/40,-ay));for(let s=0;s<=40;s++)fr.push(D(ax,-ay+2*ay*s/40));for(let s=0;s<=40;s++)fr.push(D(ax-2*ax*s/40,ay));for(let s=0;s<=40;s++)fr.push(D(-ax,ay-2*ay*s/40));
+ const st=`M${(W/2-ax*sc).toFixed(1)},${(H/2-ay*sc).toFixed(1)}h${(2*ax*sc).toFixed(1)}v${(2*ay*sc).toFixed(1)}h${(-2*ax*sc).toFixed(1)}Z`;
+ return`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Checkerboard with ${k<-0.01?'barrel':k>0.01?'pincushion':'no'} distortion"><rect width="${W}" height="${H}" fill="#e9e9ec" rx="10"/><path d="M${fr.map(p=>p.join(',')).join('L')}Z" fill="#fff" stroke="#fff" stroke-width="18" stroke-linejoin="round"/>${sq}<path d="${st}" fill="none" stroke="#ff4d00" stroke-width="3" stroke-dasharray="10 7"/></svg>`}
+function bars(items,max,cls=''){return`<div class="bars">${items.map(it=>`<div class="bar"><span>${esc(it.l)}</span><div class="tr"><div class="fl ${it.c||cls}" style="width:${Math.max(1,Math.min(100,it.v/max*100)).toFixed(1)}%"></div></div><span class="v">${esc(it.t)}</span></div>`).join('')}</div>`}
+function drawRows(x,p,map,sc,mode,mag=1){const C=cfg.cols,R=cfg.rows,c=p.corners;if(!c)return;
+ const line=pts=>{const a=pts[0],b=pts[pts.length-1],dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1;
+  const q=pts.map(p=>{const t=((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L2,fx=a[0]+t*dx,fy=a[1]+t*dy;return[fx+mag*(p[0]-fx),fy+mag*(p[1]-fy)]});
+  x.setLineDash([8*sc,6*sc]);x.strokeStyle='#00d5ff';x.lineWidth=2*sc;x.beginPath();x.moveTo(...a);x.lineTo(...b);x.stroke();x.setLineDash([]);
+  x.strokeStyle='#ff4d00';x.lineWidth=2.5*sc;x.beginPath();q.forEach((r,m)=>m?x.lineTo(...r):x.moveTo(...r));x.stroke()};
+ const rowsOf=[],colsOf=[];
+ for(let j=0;j<R;j++){const a=[];for(let i=0;i<C;i++){const k=j*C+i;if(c[k][2])a.push(map(c[k]))}rowsOf.push(a)}
+ for(let i=0;i<C;i++){const a=[];for(let j=0;j<R;j++){const k=j*C+i;if(c[k][2])a.push(map(c[k]))}colsOf.push(a)}
+ if(mode==='lines'){[...rowsOf,...colsOf].forEach(a=>{if(a.length>=2)line(a)});return}
+ rowsOf.forEach((pts,j)=>{if(pts.length<2)return;x.strokeStyle=`hsl(${j*300/R},95%,50%)`;x.lineWidth=2*sc;x.beginPath();pts.forEach((q,m)=>m?x.lineTo(...q):x.moveTo(...q));x.stroke();
+  pts.forEach(q=>{x.beginPath();x.arc(q[0],q[1],3.5*sc,0,7);x.stroke()})})}
+
+/* ---------- views ---------- */
+function pill(){const u=usable();$('#pill').textContent=`${photos.length} photos · ${u.train.length} train · ${u.test.length} test`}
+function vSetup(){return`
+<section><p class="kicker">Project 03 · Computer vision · Grade 12</p><h1>Tabletop Lens Distortion Calibrator</h1>
+<div class="hero-pic">${boardSVG(-0.22)}</div>
+<p class="lead">Photograph a printed checkerboard from many angles. Fit a camera model using only the training photos, then test whether its correction makes lines straighter in photos held back for testing.</p>
+<p class="sm mut">Science: optics and image formation · Math: radial distortion and reprojection error · ICT: checkerboard detection and camera models</p></section>
+<section><h2>Your checkerboard</h2><p class="sm mut">Count the inner corners, where four squares meet. A board with 10 × 7 squares has 9 × 6 inner corners. Measure one square with the ruler.</p>
+<div class="fields"><label>Inner corners across<input type="number" id="cfCols" min="3" max="20" value="${cfg.cols}"></label><label>Inner corners down<input type="number" id="cfRows" min="3" max="20" value="${cfg.rows}"></label><label>Square size (mm)<input type="number" id="cfSq" min="1" max="200" step="0.5" value="${cfg.sq}"></label></div></section>
+<section><h2>Before you take photos</h2>${[
+ ['focus','Lock focus and zoom. Use the 1× lens, no digital zoom. On iPhone, press and hold the screen to lock focus (AE/AF lock).'],
+ ['orient','Keep the same orientation (all landscape or all portrait) and the same camera for every photo.'],
+ ['flat','Tape the board flat to a stiff card or clipboard. A curved board ruins the test.'],
+ ['light','Use even light and avoid glare on the squares.'],
+ ['vary','Vary the views: tilt up to about 45°, and place the board near each edge and corner of the frame.'],
+ ['count','Take 12–16 photos. About 1 in 4 is held out automatically for testing.']].map(([k,t])=>`<label class="check"><input type="checkbox" data-ck="${k}" ${cfg.checks[k]?'checked':''}><span>${t}</span></label>`).join('')}</section>
+<section><h2>How to use it</h2><ol class="steps">
+<li><b>Set up the board.</b> Enter the inner-corner count and square size above, and tick the checklist.</li>
+<li><b>Take photos.</b> On Photos, tap <i>Take photo</i> 12–16 times, moving the board to different angles and positions each time. Or take them with the Camera app and use <i>Add from library</i>.</li>
+<li><b>Or go live</b> (hosted copy only). Tap <i>Live camera</i>, tap <i>Lock on</i>, then tap the 4 corners on the still frame. The app follows the board and measures its line bend live. Tap <i>Capture</i>, or turn on <i>Auto capture</i> and slowly move the board to new angles. Use one method for all your photos: live frames and camera photos are different sizes and cannot be mixed in one calibration.</li>
+<li><b>Mark each photo.</b> Tap a photo, then tap 4 inner corners in order: 1 and 2 at the two ends of the long row, 3 diagonally opposite 1, 4 last. The app finds the rest and says “Found 54 of 54”. If a point is off, drag it: a magnifier appears. Tap <i>Next</i> for the next photo.</li>
+<li><b>Calibrate.</b> On Calibrate, tap <i>Calibrate</i>. Check the error is under 1 px and no photo is flagged.</li>
+<li><b>Test.</b> On Test, read how much straighter the held-out lines got, and drag the slider to compare original and corrected.</li>
+<li><b>Present.</b> The Present tab has your result, talking points, a demo script and judge questions.</li></ol>
+<p class="sm mut">Do steps 1–5 at home before the fair. Your photos stay saved in this browser on this phone, even if you close the page.</p></section>
+${vTM()}
+<section><h2>Backup for the demo</h2><p>No board, or the Wi-Fi is down? Load 12 computer-generated photos taken by a simulated camera with a known distortion (k1 = −0.18). They are clearly labelled as samples and can be deleted any time.</p>
+<div class="row"><button class="btn" id="mkSamples">Load sample photos</button><span class="sm mut" id="busy"></span></div></section>`}
+function vPhotos(){const u=usable();return`
+<section><h1>Photos</h1><p>${photos.length} photos · ${photos.filter(p=>p.status==='ok').length} marked · ${u.train.length} training · ${u.test.length} test${u.mismatch?` · <span class="flag">${u.mismatch} a different size (not used)</span>`:''}</p>
+<div class="row"><button class="btn pri" id="openLive">Live camera</button><label class="btn acc">Take photo<input type="file" accept="image/*" capture="environment" id="inCam" hidden></label><label class="btn">Add from library<input type="file" accept="image/*" multiple id="inLib" hidden></label></div>
+<p class="sm mut" style="margin-top:10px">Tap a photo to mark its corners. Tap the Train / Test label to move a photo between the training set and the held-out test set.</p><span class="sm mut" id="busy"></span>
+${photos.length?`<div class="grid">${photos.map(p=>`<div class="tile"><button class="open" data-open="${p.id}"><img src="${url(p)}" alt="Photo ${p.n}" loading="lazy"><span class="num">${p.n}${p.sample?' · sample':''}</span></button><div class="meta">${statusText(p)}<button class="role ${p.role}" data-role="${p.id}">${p.role==='test'?'Test':'Train'}</button></div></div>`).join('')}</div>
+<div class="row" style="margin-top:16px"><button class="btn sm" id="autoMark" ${busy?'disabled':''}>Re-find corners on all</button>${photos.some(p=>p.sample)?'<button class="btn sm" id="delSamples">Delete sample photos</button>':''}<button class="btn sm" id="delAll">Delete all</button></div>`:`<div class="note">No photos yet. Take your first checkerboard photo, or load the sample set from Setup.</div>`}</section>`}
+function vCal(){const u=usable(),R=results;let h=`
+<section><h1>Calibrate</h1><p>Fits the camera model using only the training photos. The test photos are never seen by the fit.</p>
+<div class="stats"><div class="stat"><b>${u.train.length}</b><span>training photos ready (need 3, best 8+)</span></div><div class="stat"><b>${u.test.length}</b><span>held-out test photos ready</span></div></div>
+<label style="font-weight:700;font-size:13px">Camera model to report<select id="mSel">${MODELS.map((m,i)=>`<option value="${i}" ${i===cfg.model?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>
+<p class="sm mut" style="margin-top:6px">${esc(MODELS[cfg.model].desc)} All five models are fitted every time so you can compare them on the Test tab.</p>
+<div class="row"><button class="btn pri" id="doCal" ${u.train.length<3||busy?'disabled':''}>Calibrate</button><span class="sm mut" id="busy">${esc(busy==='cal'?'Working…':'')}</span></div>
+${stale&&R?'<div class="note warn">Photos changed since the last calibration. Calibrate again.</div>':''}</section>`;
+ if(!R)return h+`<section><p class="mut">Results appear here after you calibrate.</p></section>`;
+ const M=R.models[R.mi],k1=M.intr[4];
+ h+=`<section>${R.sample?`<p class="sm"><b>${R.real?'Includes sample':'Sample'} data (computer-generated).</b> True values: fx ${SAMPLE_T[0]}, k1 ${f(SAMPLE_T[4],3)}, k2 ${f(SAMPLE_T[5],3)}.</p>`:''}
+<p class="kicker">${esc(MODELS[R.mi].name)} · ${R.train.length} training photos</p><div class="big">${f(M.rms,3)} px</div><p class="mut">Training reprojection error (RMS): the typical distance between a found corner and where the fitted model says it should be. Under 0.5 px is good; under 1 px is acceptable.</p>
+<div class="note">${k1<-0.005?`<b>k1 is negative: barrel distortion.</b> Points far from the centre are pulled inward, so straight edges near the border bow outward.`:k1>0.005?`<b>k1 is positive: pincushion distortion.</b> Points far from the centre are pushed outward, so straight edges bow inward.`:`<b>k1 is close to zero.</b> The lens shows little radial distortion. Many phones already correct distortion in software before saving the photo.`}</div>
+<h3>Fitted parameters (± one standard uncertainty)</h3><div class="scroll"><table><thead><tr><th>Parameter</th><th class="n">Value</th><th class="n">±</th><th>Meaning</th></tr></thead><tbody>
+${PN.map((nm,i)=>`<tr><td>${nm}</td><td class="n">${f(M.intr[i],i<4?1:4)}</td><td class="n">${sd(M.std[i])}</td><td class="sm">${['Focal length, x (px)','Focal length, y (px)','Optical centre, x (px)','Optical centre, y (px)','Radial, r² term','Radial, r⁴ term','Tangential','Tangential','Radial, r⁶ term'][i]}</td></tr>`).join('')}
+</tbody></table></div><p class="sm mut">Image size ${R.W} × ${R.H} px. This calibration only applies to that image size and these camera settings.</p></section>
+<section><h2>Error by training photo</h2>${bars(M.perView.map((e,i)=>({l:'Photo '+R.train[i],v:e,t:f(e,3)+' px',c:e>2*M.rms?'a':''})),Math.max(...M.perView))}<p class="sm mut">An orange bar means that photo's error is more than twice the average. Check its corners.</p></section>
+<section><h2>Stability: leave one photo out</h2>${R.loo.length?`<p class="sm mut">The model is refitted with each training photo removed. A flag means the result changed sharply (fx by more than 2%, or k1 by more than ${f(0.02+0.1*Math.abs(k1),3)}), so that photo has a big influence.</p>
+<div class="scroll"><table><thead><tr><th>Removed</th><th class="n">fx change</th><th class="n">k1 change</th><th class="n">Held-out RMS</th><th></th></tr></thead><tbody>${R.loo.map(l=>`<tr><td>Photo ${l.n}</td><td class="n">${f(l.dfx,2)}%</td><td class="n">${f(l.dk1,4)}</td><td class="n">${f(l.held,3)}</td><td>${l.flag?'<span class="flag">Sharp change</span>':'<span class="st-ok">Stable</span>'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mut">Needs at least 4 training photos.</p>'}</section>`;
+ return h}
+const tv_={id:null,split:50,lines:true,mag:true,cache:new Map()};
+function vTest(){const R=results;if(!R)return`<section><h1>Test on held-out photos</h1><div class="note">Calibrate first. The test uses photos marked Test, which the fit never sees.</div></section>`;
+ const H=headline(),tl=R.lines.filter(l=>l.role==='test'&&l.raw&&l.cor),trl=R.lines.filter(l=>l.role==='train'&&l.raw&&l.cor);
+ const hmin=Math.min(...R.models.map(m=>m.held.rms)),best=R.test.length?R.models.findIndex(m=>m.held.rms<=hmin*1.02):-1;
+ let h=`<section><h1>Test on held-out photos</h1>${stale?'<div class="note warn">Photos changed since the last calibration. Calibrate again.</div>':''}${R.sample?`<p class="sm"><b>${R.real?'Includes sample':'Sample'} data (computer-generated).</b></p>`:''}`;
+ if(!tl.length)return h+`<div class="note">No held-out test photos were marked. Tap Train on 2–4 photos to switch them to Test, then calibrate again.</div></section>`;
+ h+=`<p class="kicker">${tl.length} held-out photos · ${esc(MODELS[R.mi].name)}</p><div class="big">${H.imp>=0?f(H.imp,0)+'% straighter':f(-H.imp,0)+'% more bent'}</div>
+<p>Average line bend in held-out photos: <b>${f(H.raw,2)} px</b> before correction, <b>${f(H.cor,2)} px</b> after.</p>
+<div class="stats"><div class="stat"><b>${f(H.pin,3)} → ${f(H.held,3)}</b><span>held-out reprojection error, px (pinhole → ${esc(MODELS[R.mi].short)})</span></div><div class="stat"><b>${f(trl.length?trl.reduce((s,l)=>s+l.raw.rms,0)/trl.length:NaN,2)} → ${f(trl.length?trl.reduce((s,l)=>s+l.cor.rms,0)/trl.length:NaN,2)}</b><span>line bend in training photos, px (for comparison)</span></div></div>
+<p class="sm mut">Line bend = RMS distance of the corners in each row and column from a best-fit straight line, averaged over all lines. Perspective keeps straight lines straight, so any bend comes from the lens. Noise in corner finding sets a small floor, so “after” never reaches exactly zero.</p></section>
+<section><h2>Each held-out photo</h2>${tl.map(l=>`<p style="margin:10px 0 2px;font-weight:700">Photo ${l.n}</p>${bars([{l:'Before',v:l.raw.rms,t:f(l.raw.rms,2)+' px',c:'a'},{l:'After',v:l.cor.rms,t:f(l.cor.rms,2)+' px',c:'o'}],Math.max(...tl.map(x=>x.raw.rms)))}`).join('')}</section>
+<section><h2>Which model predicts best?</h2><p class="sm mut">Training error always falls as you add parameters. The held-out error shows whether the extra parameters really help on new photos, or just overfit. “Best” is the simplest model within 2% of the lowest held-out error.</p>
+<div class="scroll"><table><thead><tr><th>Model</th><th class="n">Training RMS</th><th class="n">Held-out RMS</th></tr></thead><tbody>${R.models.map((m,i)=>`<tr class="${i===best?'best':''}"><td>${esc(MODELS[i].short)}${i===best?' · best':''}${i===R.mi?' · reported':''}</td><td class="n">${f(m.rms,3)}</td><td class="n">${f(m.held.rms,3)}</td></tr>`).join('')}</tbody></table></div></section>
+<section><h2>See the correction</h2><div class="chips">${tl.map(l=>`<button class="chip ${l.id===(tv_.id||tl[0].id)?'on':''}" data-tv="${l.id}">Photo ${l.n}</button>`).join('')}</div>
+<div class="cmp" id="cmp"><canvas id="cvRaw"></canvas><canvas id="cvCor" class="top"></canvas><span class="lbl" style="left:8px">Original</span><span class="lbl" style="right:8px">Corrected</span></div>
+<input type="range" id="split" min="0" max="100" value="${tv_.split}" aria-label="Slide between original and corrected">
+<label class="check" style="border:0"><input type="checkbox" id="showL" ${tv_.lines?'checked':''}><span>Show lines: <b style="color:#ff4d00">orange</b> joins the found corners, <b style="color:#00a5c8">blue dashed</b> is a perfectly straight line.</span></label>
+<label class="check"><input type="checkbox" id="magL" ${tv_.mag?'checked':''}><span>Magnify the bend ×20. The real bend is under a pixel, so this makes it visible. Slide left and right to watch the orange lines straighten.</span></label></section>
+<section><h2>Export</h2><p class="sm mut">Copy the results as CSV, then paste into a spreadsheet or Google Colab for your report.</p><div class="row"><button class="btn" id="cpCsv">Copy CSV</button></div><textarea class="out" id="csvOut" hidden readonly></textarea></section>`;
+ return h}
+function vPresent(){const R=results,H=headline();const meas=R?(()=>{const M=R.models[R.mi],rc=(R.W/2/M.intr[0])**2+(R.H/2/M.intr[1])**2;return M.intr[4]*rc+M.intr[5]*rc*rc+M.intr[8]*rc**3})():null;
+ return`<section><p class="kicker">For the judges</p><h1>Does correcting the lens make lines straight again?</h1>
+<div class="hero-pic" id="demoPic">${boardSVG(-0.22)}</div>
+<input type="range" id="demoK" min="-40" max="40" value="-22" aria-label="Distortion strength"><div class="demo-lab"><span>Barrel</span><span id="demoV">k = −0.22</span><span>Pincushion</span></div>
+<div class="row" style="margin-top:8px"><button class="btn sm" data-k="0">Perfect lens</button>${meas!==null?`<button class="btn sm" data-k="${(meas*100).toFixed(1)}">Our measured lens</button>`:''}</div>
+<p class="sm mut" style="margin-top:6px">The orange dashed box is where the board's edge would be with a perfect pinhole lens.</p></section>
+<section><h2>Our result</h2>${H&&H.nT?`${R.sample?`<p class="sm"><b>${R.real?'Includes sample':'Sample'} data (computer-generated).</b></p>`:''}<div class="big">${f(H.imp,0)}%</div><p>straighter lines in ${H.nT} held-out photos (${f(H.raw,2)} px → ${f(H.cor,2)} px average bend). Held-out reprojection error fell from ${f(H.pin,3)} px (pinhole) to ${f(H.held,3)} px (${esc(MODELS[R.mi].short)}). Fitted k1 = ${f(H.M.intr[4],3)} ± ${sd(H.M.std[4])}.</p>
+<div class="row"><button class="btn" id="cpSum">Copy summary</button></div>`:'<p class="mut">Calibrate and test first. Your numbers will appear here.</p>'}</section>
+<section><h2>Research question</h2><p>Does a lens model fitted on training photos make checkerboard lines straighter, and reduce reprojection error, in photos it has never seen?</p>
+<h3>Hypothesis</h3><p>If the phone lens has radial distortion, a model with k1 and k2 will cut line bend in held-out photos by more than half. Adding more parameters will lower training error, but will barely improve held-out error.</p>
+<h3>Variables</h3><p><b>Changed:</b> the camera model (pinhole, k1, k1 k2, + tangential, + k3). <b>Measured:</b> line bend (px) and reprojection error (px) on held-out photos. <b>Kept the same:</b> camera, lens, focus, zoom, image size and board.</p></section>
+<section><h2>How Science, Math and ICT connect</h2>
+<h3>Science: optics and image formation</h3><p>A pinhole camera maps straight lines in the world to straight lines in the image. Real lenses bend rays more strongly near their edges, so magnification changes with distance from the centre. That makes straight edges curve: barrel when k1 &lt; 0, pincushion when k1 &gt; 0.</p>
+<h3>Math: radial distortion and reprojection error</h3><p>The model moves each point by a polynomial in r², its squared distance from the optical centre: x<sub>d</sub> = x(1 + k1·r² + k2·r⁴ + k3·r⁶) + tangential terms. Levenberg–Marquardt least squares finds the parameters that minimise the reprojection error, the RMS distance between found and predicted corners. Uncertainties come from the covariance of the fit.</p>
+<h3>ICT: checkerboard detection and camera models</h3><p>You tap 4 corners. A homography predicts where every inner corner should be. Each corner is then refined to sub-pixel accuracy using image gradients (the same idea as OpenCV's cornerSubPix), and checked for the dark-light-dark-light saddle pattern. The model, the fit and the tests all run in JavaScript on this phone. In live mode the board is tracked from frame to frame, and a Teachable Machine image model checks each view (good, cut off, blurry) so only usable frames are captured. It shows “Not sure” when its confidence is below the threshold.</p></section>
+<section><h2>Fair testing</h2><ul><li>Training and test photos are kept separate. The test photos never touch the fit.</li><li>A leave-one-out check flags any single photo that changes the result sharply.</li><li>Five models are compared on the same held-out photos to spot overfitting.</li></ul>
+<h3>Limitations</h3><ul><li>A calibration only applies to the camera settings and image size used (focus, zoom, ${R?R.W+' × '+R.H:'1280 px'} processing size).</li><li>Many phones correct distortion in software before saving. A small k1 can mean the phone already did the work.</li><li>The board must be flat. A bent printout shows up as false distortion.</li><li>A few held-out photos give a rough estimate. More photos would narrow the uncertainty.</li></ul></section>
+<section><h2>One-minute demo script</h2><ol class="steps"><li>“Straight lines should stay straight in a photo. A real lens bends them, especially near the edges.” <i>(Move the slider.)</i></li><li>“We photographed this checkerboard from ${R?R.train.length+R.test.length:'many'} angles and held ${R?R.test.length:'some'} photos back for testing.”</li><li>“The app finds every inner corner to a fraction of a pixel, then fits a camera model to the training photos only.” <i>(Open a photo on the Photos tab.)</i></li><li>“On photos the model never saw, lines became ${H&&H.nT?f(H.imp,0)+'%':'much'} straighter.” <i>(Drag the slider on the Test tab.)</i></li><li>“One limit: the calibration only holds for this zoom, focus and image size.”</li></ol></section>
+<section><h2>Questions judges may ask</h2>
+<details><summary>Why hold photos back?</summary><p>A model can memorise its training photos. Testing on unseen photos shows whether it really describes the lens.</p></details>
+<details><summary>How do you know lines should be straight?</summary><p>Perspective projection always maps a straight line to a straight line. So any curve left in a photo of a flat board must come from the lens.</p></details>
+<details><summary>What is a good reprojection error?</summary><p>Under 0.5 px is good for a phone camera, and under 1 px is acceptable. Ours: ${R?f(R.models[R.mi].rms,3)+' px (training), '+f(R.models[R.mi].held.rms,3)+' px (held-out)':'see the Calibrate tab'}.</p></details>
+<details><summary>Why not always use the model with the most parameters?</summary><p>Extra terms always lower training error, but they can fit noise. If held-out error stops improving, the simpler model is the better scientific choice.</p></details>
+<details><summary>Where is this used?</summary><p>Self-driving cars, drones, phone panoramas, 3D scanning, augmented reality and robot vision all calibrate their cameras so they can measure from images.</p></details></section>
+<section><h2>Standards</h2><p class="sm"><b>HS-PS4-5</b> Communicate how technological devices use wave behaviour and interactions with matter to capture information.<br><b>HS-ETS1-4</b> Use a computer simulation to model the impact of proposed solutions to a complex real-world problem.</p></section>`}
+
+async function drawTest(){const R=results;if(!R||!$('#cmp'))return;const tl=R.lines.filter(l=>l.role==='test'&&l.raw);if(!tl.length)return;if(!tv_.id||!tl.some(l=>l.id===tv_.id))tv_.id=tl[0].id;
+ const p=photos.find(q=>q.id===tv_.id);if(!p)return;const M=R.models[R.mi],intr=M.intr,b=await bitmap(p),a=$('#cvRaw'),c=$('#cvCor');if(!a||!c)return;
+ a.width=c.width=p.w;a.height=c.height=p.h;const xa=a.getContext('2d'),xc=c.getContext('2d');xa.drawImage(b,0,0,p.w,p.h);
+ let cor=tv_.cache.get(p.id);if(!cor){const src=xa.getImageData(0,0,p.w,p.h),s=src.data,o=new ImageData(p.w,p.h),d=o.data,W=p.w,H=p.h;
+  for(let v=0;v<H;v++)for(let u=0;u<W;u++){const q=distortN(intr,(u-intr[2])/intr[0],(v-intr[3])/intr[1]),x=q[0],y=q[1],x0=Math.floor(x),y0=Math.floor(y),k=(v*W+u)*4;
+   if(x0<0||y0<0||x0+1>=W||y0+1>=H){d[k]=d[k+1]=d[k+2]=0;d[k+3]=255;continue}const fx=x-x0,fy=y-y0,i0=(y0*W+x0)*4;
+   for(let ch=0;ch<3;ch++)d[k+ch]=s[i0+ch]*(1-fx)*(1-fy)+s[i0+4+ch]*fx*(1-fy)+s[i0+W*4+ch]*(1-fx)*fy+s[i0+W*4+4+ch]*fx*fy;d[k+3]=255}
+  cor=o;tv_.cache.set(p.id,o)}
+ xc.putImageData(cor,0,0);const sc=p.w/(a.clientWidth||p.w);
+ if(tv_.lines){const mg=tv_.mag?20:1;drawRows(xa,p,q=>[q[0],q[1]],sc,'lines',mg);drawRows(xc,p,q=>undistPx(intr,q[0],q[1]),sc,'lines',mg)}
+ c.style.clipPath=`inset(0 0 0 ${tv_.split}%)`}
+
+function render(){pill();document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.t===tab));
+ const v=$('#view');v.innerHTML=tab==='photos'?vPhotos():tab==='calibrate'?vCal():tab==='test'?vTest():tab==='present'?vPresent():vSetup();
+ if(busy)setBusy(busy==='cal'?'Working…':'Working…');if(tab==='test')drawTest()}
+function route(){const h=location.hash.slice(1);tab=['setup','photos','calibrate','test','present'].includes(h)?h:'setup';render();window.scrollTo(0,0)}
+window.addEventListener('hashchange',route);
+
+/* ---------- events ---------- */
+document.addEventListener('change',async e=>{const t=e.target;
+ if(t.id==='cfCols'||t.id==='cfRows'||t.id==='cfSq'){const v=parseFloat(t.value);if(!(v>0))return;if(t.id==='cfSq'){cfg.sq=v;save();stale=true;return}
+  const k=t.id==='cfCols'?'cols':'rows';const iv=Math.round(v);if(iv<3||iv>20||iv===cfg[k])return;cfg[k]=iv;save();for(const p of photos)if(p.taps.length===4)await runDetect(p);pill();toast('Board size changed: corners found again');return}
+ if(t.dataset.ck){cfg.checks[t.dataset.ck]=t.checked;save();return}
+ if(t.id==='inCam'||t.id==='inLib'){const files=[...t.files];t.value='';let last=null;for(let i=0;i<files.length;i++){setBusy(`Adding photo ${i+1} of ${files.length}…`);try{last=await importFile(files[i])}catch(err){toast('Could not read one photo')}}
+  render();if(last&&files.length===1)openEd(last.id);return}
+ if(t.id==='mSel'){cfg.model=+t.value;save();if(results){busy='';await calibrate()}else render();return}
+ if(t.id==='showL'){tv_.lines=t.checked;drawTest()}
+ if(t.id==='magL'){tv_.mag=t.checked;drawTest()}});
+document.addEventListener('input',e=>{const t=e.target;
+ if(t.id==='split'){tv_.split=+t.value;const c=$('#cvCor');if(c)c.style.clipPath=`inset(0 0 0 ${tv_.split}%)`}
+ if(t.id==='demoK')setDemo(t.value/100)});
+function setDemo(k){$('#demoPic').innerHTML=boardSVG(k);$('#demoV').textContent='k = '+f(k,2);const s=$('#demoK');if(s)s.value=Math.round(k*100)}
+async function copy(text,ta){try{await navigator.clipboard.writeText(text);toast('Copied')}catch(e){const t=$(ta);if(t){t.hidden=false;t.value=text;t.focus();t.select()}toast('Select the text and copy it')}}
+function csv(){const R=results,M=R.models[R.mi],L=[];L.push(`# Lens distortion calibration,${MODELS[R.mi].name},image ${R.W}x${R.H},board ${cfg.cols}x${cfg.rows} inner corners,square ${cfg.sq} mm${R.sample?',includes computer-generated sample photos':''}`);
+ L.push('parameter,value,std');PN.forEach((n,i)=>L.push(`${n},${M.intr[i].toFixed(6)},${Number.isFinite(M.std[i])?M.std[i].toFixed(6):'fixed'}`));
+ L.push('');L.push('model,train_rms_px,heldout_rms_px');R.models.forEach((m,i)=>L.push(`${MODELS[i].short},${m.rms.toFixed(4)},${Number.isFinite(m.held.rms)?m.held.rms.toFixed(4):''}`));
+ L.push('');L.push('photo,role,train_reproj_px,heldout_reproj_px,line_bend_raw_px,line_bend_corrected_px');
+ R.lines.forEach(l=>{const ti=R.train.indexOf(l.n),hi=R.test.indexOf(l.n);L.push(`${l.n},${l.role},${ti>=0?M.perView[ti].toFixed(4):''},${hi>=0&&M.held.per[hi]!==undefined?M.held.per[hi].toFixed(4):''},${l.raw?l.raw.rms.toFixed(4):''},${l.cor?l.cor.rms.toFixed(4):''}`)});
+ if(R.loo.length){L.push('');L.push('removed_photo,fx_change_pct,k1_change,heldout_rms_px,flag');R.loo.forEach(l=>L.push(`${l.n},${l.dfx.toFixed(3)},${l.dk1.toFixed(5)},${l.held.toFixed(4)},${l.flag?'sharp change':'stable'}`))}
+ return L.join('\n')}
+document.addEventListener('click',async e=>{const t=e.target.closest('button,[data-k]');if(!t)return;
+ if(t.id==='mkSamples'){if(photos.some(p=>p.sample)){toast('Sample photos are already loaded');return}t.disabled=true;await makeSamples();return}
+ if(t.dataset.open){openEd(t.dataset.open);return}
+ if(t.dataset.role){const p=photos.find(q=>q.id===t.dataset.role);p.role=p.role==='test'?'train':'test';DB.put(p);stale=true;t.className='role '+p.role;t.textContent=p.role==='test'?'Test':'Train';pill();return}
+ if(t.id==='delAll'){if(await ask(`Delete all ${photos.length} photos from this phone? This cannot be undone.`,'Delete all')){photos.forEach(p=>DB.del(p.id));photos=[];results=null;cfg.calibrated=false;save();render()}return}
+ if(t.id==='delSamples'){photos.filter(p=>p.sample).forEach(p=>DB.del(p.id));photos=photos.filter(p=>!p.sample);stale=true;if(results&&results.sample){results=null;cfg.calibrated=false;save()}render();return}
+ if(t.id==='autoMark'){busy='mark';t.disabled=true;for(const[i,p]of photos.entries()){if(p.taps.length===4){setBusy(`Finding corners ${i+1}/${photos.length}…`);await runDetect(p)}}busy='';render();return}
+ if(t.id==='doCal'){await calibrate();return}
+ if(t.dataset.tv){tv_.id=t.dataset.tv;document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===t));drawTest();return}
+ if(t.id==='cpCsv'){copy(csv(),'#csvOut');return}
+ if(t.id==='cpSum'){const H=headline(),R=results;copy(`Tabletop Lens Distortion Calibrator — results${R.sample?' (includes computer-generated sample photos)':''}\nModel: ${MODELS[R.mi].name}; ${R.train.length} training photos, ${R.test.length} held-out photos; image ${R.W}x${R.H}\nfx = ${f(H.M.intr[0],1)} ± ${sd(H.M.std[0])} px; k1 = ${f(H.M.intr[4],4)} ± ${sd(H.M.std[4])}; k2 = ${f(H.M.intr[5],4)}\nTraining reprojection RMS: ${f(H.M.rms,3)} px; held-out: ${f(H.held,3)} px (pinhole: ${f(H.pin,3)} px)\nHeld-out line bend: ${f(H.raw,2)} px before, ${f(H.cor,2)} px after correction (${f(H.imp,0)}% straighter)`,null);return}
+ if(t.dataset.k!==undefined){setDemo(parseFloat(t.dataset.k)/100);return}});
+
+/* ---------- Teachable Machine view checker ---------- */
+const inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
+const tm={model:null,labels:[],name:'',pred:null,busy:false,last:0,status:''};
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load '+src));document.head.appendChild(s)})}
+async function ensureTM(){if(window.tmImage)return;tm.status='Loading the Teachable Machine library…';render();
+ if(!window.tf)await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js');await loadScript('https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js')}
+function tmReady(name){tm.labels=tm.model.getClassLabels();tm.name=name;if(!tm.labels.includes(cfg.tmGood))cfg.tmGood=tm.labels.find(l=>/good|ok|yes/i.test(l))||tm.labels[0];tm.status='';save();render()}
+async function tmLoadUrl(u){u=(u||'').trim();if(!/^https:\/\/\S+$/.test(u)){toast('Paste the https link from Teachable Machine');return}if(!u.endsWith('/'))u+='/';
+ try{await ensureTM();tm.status='Loading model…';render();tm.model=await tmImage.load(u+'model.json',u+'metadata.json');cfg.tmUrl=u;tmReady('model from link')}
+ catch(e){tm.model=null;tm.status=inFrame?'Links cannot load inside Claude, because Claude blocks other websites. Use “Load exported files”, or open your hosted copy of this app.':'Could not load that link. Check it is the “shareable link” from Export model → Upload my model.';render()}}
+async function tmLoadFiles(files){const f=[...files],m=f.find(x=>/model\.json$/i.test(x.name)),w=f.find(x=>/\.bin$/i.test(x.name)),md=f.find(x=>/metadata\.json$/i.test(x.name));
+ if(!m||!w||!md){toast('Choose all three files: model.json, weights.bin and metadata.json');return}
+ try{await ensureTM();tm.status='Loading model…';render();const j=JSON.parse(await m.text());(j.weightsManifest||[]).forEach(g=>g.paths=[w.name]);const m2=new File([JSON.stringify(j)],'model.json',{type:'application/json'});tm.model=await tmImage.loadFromFiles(m2,w,md);tmReady('model from files')}catch(e){tm.model=null;tm.status='Could not read those files ('+(e&&e.message||'error').slice(0,80)+'). Unzip the Teachable Machine download and choose all three files.';render()}}
+function tmTop(){if(!tm.pred||!tm.pred.length)return null;const t=tm.pred.reduce((a,b)=>b.probability>a.probability?b:a);const sure=t.probability>=cfg.tmThr;return{label:sure?t.className:'Not sure',p:t.probability,ok:sure&&t.className===cfg.tmGood}}
+function vTM(){return`<section><h2>Teachable Machine view checker</h2>
+<p>Train a Teachable Machine image model to tell a good checkerboard view from a bad one. In live mode the app shows its label and can refuse captures that are not good. The measuring is still done by the corner finder: Teachable Machine sorts images, it cannot measure distortion.</p>
+${tm.model?`<div class="note"><b>Model loaded</b> (${esc(tm.name)}). Classes: ${tm.labels.map(esc).join(', ')}.</div>
+<div class="fields" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label>“Good view” class<select id="tmGood">${tm.labels.map(l=>`<option ${l===cfg.tmGood?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
+<label>Confidence needed: <span id="tmThrV">${Math.round(cfg.tmThr*100)}%</span><input type="range" id="tmThr" min="50" max="99" value="${Math.round(cfg.tmThr*100)}"></label></div>
+<label class="check"><input type="checkbox" id="tmGate" ${cfg.tmGate?'checked':''}><span>Only capture when the model says “${esc(cfg.tmGood)}”. Below the confidence level it shows “Not sure”.</span></label>`:''}
+${tm.status?`<p class="sm" style="color:var(--acc)">${esc(tm.status)}</p>`:''}
+<label style="font-weight:700;font-size:13px;display:grid;gap:4px">Model link<input type="url" id="tmUrl" inputmode="url" autocomplete="off" placeholder="https://teachablemachine.withgoogle.com/models/…/" value="${esc(cfg.tmUrl)}"></label>
+<div class="row" style="margin-top:10px"><button class="btn pri" id="tmLoad">Load link</button><label class="btn">Load exported files<input type="file" id="tmFiles" multiple accept=".json,.bin,application/json,application/octet-stream" hidden></label></div>
+${inFrame?'<p class="sm mut" style="margin-top:8px">Inside Claude only exported files work. Links and the live camera work in your hosted copy of this app.</p>':''}
+<details><summary>How to train the model</summary><ol class="steps">
+<li>Go to teachablemachine.withgoogle.com, choose Get started, then Image project, then Standard image model.</li>
+<li>Class 1 “Good view”: the whole board visible and sharp. Add 40 or more images from many angles (Webcam or Upload).</li>
+<li>Class 2 “Cut off”: part of the board outside the frame.</li>
+<li>Class 3 “Blurry or no board”.</li>
+<li>Press Train model, then try it in the Preview.</li>
+<li>Export model, then Upload my model, and copy the shareable link here. Or choose Download, unzip it, and use Load exported files.</li></ol>
+<p class="sm mut">Keep faces out of the training images.</p></details></section>`}
+
+/* ---------- live camera ---------- */
+const live={on:false,stream:null,W:0,H:0,img:null,g:null,taps:null,corners:null,ok:0,lost:0,frozen:false,placing:[],fG:null,fImg:null,busy:false,count:0,lastCap:0,lastPose:null,map:null,mapKey:''};
+const work=document.createElement('canvas'),wctx=work.getContext('2d',{willReadFrequently:true});
+async function openLive(){
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){await ask(inFrame?'Claude blocks the camera on this page. Open your hosted copy of this app (your https link) for live mode, or use Take photo here.':'This browser has no camera access. Open the page over https in Safari or Chrome.','OK',true);return}
+ try{live.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}},audio:false})}
+ catch(e){await ask(inFrame?'Claude blocks the camera on this page. Open your hosted copy of this app (your https link) for live mode, or use Take photo here.':'The camera could not start ('+(e&&e.name||'error')+'). Allow camera access for this site in your browser settings, then try again.','OK',true);return}
+ const v=$('#lvVideo');v.srcObject=live.stream;try{await v.play()}catch(e){}
+ for(let i=0;i<50&&!v.videoWidth;i++)await new Promise(r=>setTimeout(r,100));
+ const s=Math.min(1,MAXS/Math.max(v.videoWidth,v.videoHeight));live.W=Math.round(v.videoWidth*s);live.H=Math.round(v.videoHeight*s);work.width=live.W;work.height=live.H;
+ const c=$('#lvc');c.width=live.W;c.height=live.H;live.g=new Float32Array(live.W*live.H);live.taps=null;live.corners=null;live.frozen=false;live.placing=[];live.count=0;$('#lvCount').textContent='0 captured';
+ if(!tm.model&&cfg.tmUrl&&!inFrame)tmLoadUrl(cfg.tmUrl);
+ live.on=true;$('#live').classList.add('show');document.body.style.overflow='hidden';lvMsg();requestAnimationFrame(loop)}
+function closeLive(){live.on=false;if(live.stream)live.stream.getTracks().forEach(t=>t.stop());live.stream=null;$('#live').classList.remove('show');document.body.style.overflow='';render()}
+function lvMsg(){const n=live.placing.length,C=cfg.cols,R=cfg.rows;let m;
+ if(live.frozen)m=[`Frame frozen. Tap inner corner 1 of the ${C} × ${R} grid.`,`Tap corner 2: the other end of the row with ${C} corners.`,`Tap corner 3: diagonally opposite corner 1.`,`Tap corner 4: the last corner.`][n]||'Finding corners…';
+ else if(live.taps)m=live.ok?'Tracking the board. Move it slowly to a new angle, then Capture.':'Board lost for a moment. Hold it steady…';
+ else m='Hold the board in view, then tap Lock on (or tap the picture) and tap its 4 corners.';
+ $('#lvMsg').textContent=m;$('#lvLock').textContent=live.taps?'Unlock':live.frozen?'Cancel':'Lock on'}
+function ensureMap(){if(!results)return null;const key=results.when+':'+live.W+'x'+live.H+':'+results.mi;if(live.mapKey===key)return live.map;live.mapKey=key;live.map=null;
+ if(results.W!==live.W||results.H!==live.H)return null;const p=results.models[results.mi].intr,W=live.W,H=live.H,mx=new Float32Array(W*H),my=new Float32Array(W*H);
+ for(let v=0;v<H;v++)for(let u=0;u<W;u++){const q=distortN(p,(u-p[2])/p[0],(v-p[3])/p[1]);mx[v*W+u]=q[0];my[v*W+u]=q[1]}live.map={mx,my,out:new ImageData(W,H)};return live.map}
+function remap(img,M){const s=img.data,d=M.out.data,W=live.W,H=live.H;
+ for(let k=0,n=W*H;k<n;k++){const x=M.mx[k],y=M.my[k],x0=x|0,y0=y|0,o=k*4;if(x<0||y<0||x0+1>=W||y0+1>=H){d[o]=d[o+1]=d[o+2]=0;d[o+3]=255;continue}
+  const fx=x-x0,fy=y-y0,i=(y0*W+x0)*4,a=(1-fx)*(1-fy),b=fx*(1-fy),c=(1-fx)*fy,e=fx*fy,j=i+W*4;d[o]=s[i]*a+s[i+4]*b+s[j]*c+s[j+4]*e;d[o+1]=s[i+1]*a+s[i+5]*b+s[j+1]*c+s[j+5]*e;d[o+2]=s[i+2]*a+s[i+6]*b+s[j+2]*c+s[j+6]*e;d[o+3]=255}return M.out}
+function loop(){if(!live.on)return;requestAnimationFrame(loop);const v=$('#lvVideo');if(live.busy||live.frozen||v.readyState<2)return;live.busy=true;
+ try{wctx.drawImage(v,0,0,live.W,live.H);const img=wctx.getImageData(0,0,live.W,live.H),d=img.data,g=live.g;for(let i=0;i<g.length;i++)g[i]=0.299*d[i*4]+0.587*d[i*4+1]+0.114*d[i*4+2];live.img=img;
+  if(live.taps){const C=cfg.cols,N=C*cfg.rows,c=detect(g,live.W,live.H,live.taps,C,cfg.rows),ok=c?c.filter(q=>q[2]).length:0;
+   if(c&&ok>=0.6*N){live.corners=c;live.ok=ok;live.taps=[c[0],c[C-1],c[N-1],c[N-C]].map(q=>[q[0],q[1]]);live.lost=0}else{live.ok=0;live.corners=null;if(++live.lost>25){live.taps=null}}lvMsg()}
+  drawLive(img);tmTick();autoCap()}finally{live.busy=false}}
+function drawLive(img){const c=$('#lvc'),x=c.getContext('2d'),N=cfg.cols*cfg.rows,M=$('#lvCor').checked?ensureMap():null,intr=M?results.models[results.mi].intr:null;
+ x.putImageData(M?remap(img,M):img,0,0);const sc=live.W/(c.clientWidth||live.W);
+ if(live.corners)drawRows(x,{corners:live.corners},q=>intr?undistPx(intr,q[0],q[1]):[q[0],q[1]],sc,'rows');
+ live.placing.forEach((q,i)=>{x.strokeStyle='#ff4d00';x.lineWidth=3*sc;x.beginPath();x.arc(q[0],q[1],13*sc,0,7);x.stroke();x.fillStyle='#ff4d00';x.font=`700 ${14*sc}px Archivo,sans-serif`;x.fillText(i+1,q[0]+15*sc,q[1]-15*sc)});
+ let st='';if(live.corners){const raw=lineStats({corners:live.corners},null);st=`${live.ok}/${N} corners · line bend ${f(raw?raw.rms:NaN,2)} px`;
+  if(results&&results.W===live.W&&results.H===live.H){const cor=lineStats({corners:live.corners},results.models[results.mi].intr);if(raw&&cor)st+=` → ${f(cor.rms,2)} px corrected (${f((1-cor.rms/raw.rms)*100,0)}% straighter)`}
+  else if(results)st+=' · calibration was made at a different image size'}
+ if($('#lvCor').checked&&!M)st=(results?'Corrected view needs a calibration at this image size. ':'Calibrate first to see the corrected view. ')+st;
+ $('#lvStats').textContent=st}
+function tmTick(){const chip=$('#lvTM');if(!tm.model){chip.hidden=true;return}chip.hidden=false;const t=tmTop();if(t){chip.textContent=`${t.label} ${Math.round(t.p*100)}%`;chip.className=t.ok?'good':'bad'}else chip.textContent='Model starting…';
+ const now=performance.now();if(tm.busy||now-tm.last<250)return;tm.busy=true;tm.last=now;tm.model.predict(work).then(p=>{tm.pred=p}).catch(()=>{}).finally(()=>{tm.busy=false})}
+function gate(){if(!tm.model||!cfg.tmGate)return null;return tmTop()||{label:'Model starting',p:0,ok:false}}
+const pose=c=>{const C=cfg.cols,N=C*cfg.rows,a=c[0],b=c[C-1],d=c[N-C];return{x:(a[0]+c[N-1][0])/2,y:(a[1]+c[N-1][1])/2,s:Math.hypot(b[0]-a[0],b[1]-a[1]),t:Math.atan2(b[1]-a[1],b[0]-a[0]),k:Math.hypot(d[0]-a[0],d[1]-a[1])/Math.max(1,Math.hypot(b[0]-a[0],b[1]-a[1]))}};
+function autoCap(){if(!$('#lvAuto').checked||!live.corners||live.ok<cfg.cols*cfg.rows||performance.now()-live.lastCap<1500)return;const g=gate();if(g&&!g.ok)return;
+ const p=pose(live.corners),q=live.lastPose;if(q&&Math.hypot(p.x-q.x,p.y-q.y)<0.08*live.W&&Math.abs(p.s/q.s-1)<0.15&&Math.abs(p.t-q.t)<0.17&&Math.abs(p.k/q.k-1)<0.12)return;capture(true)}
+async function capture(auto){if(!live.img)return;const g=gate();if(g&&!g.ok){if(!auto)toast(`Model says “${g.label}” (${Math.round(g.p*100)}%): not captured`);return}
+ live.lastCap=performance.now();if(live.corners)live.lastPose=pose(live.corners);const img=live.img,taps=live.taps?live.taps.map(q=>q.slice()):[],cv=document.createElement('canvas');cv.width=live.W;cv.height=live.H;cv.getContext('2d').putImageData(img,0,0);
+ const fl=$('#flash');fl.style.opacity=.7;setTimeout(()=>fl.style.opacity=0,120);
+ const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.92));const p=addPhoto({blob,w:live.W,h:live.H,sample:false,taps});
+ if(p.taps.length===4)await runDetect(p);live.count++;$('#lvCount').textContent=live.count+' captured';
+ toast(p.status==='ok'?`Photo ${p.n} saved: ${okCount(p)} corners`:`Photo ${p.n} saved. Mark its corners on the Photos tab.`)}
+function freeze(){if(!live.img)return;live.frozen=true;live.placing=[];live.taps=null;live.corners=null;live.fG=Float32Array.from(live.g);live.fImg=live.img;drawLive(live.fImg);lvMsg()}
+$('#lvc').addEventListener('pointerdown',e=>{if(!live.on)return;e.preventDefault();if(live.taps)return;if(!live.frozen)freeze();if(!live.frozen)return;
+ const c=$('#lvc'),r=c.getBoundingClientRect();live.placing.push([(e.clientX-r.left)*live.W/r.width,(e.clientY-r.top)*live.H/r.height]);drawLive(live.fImg);lvMsg();
+ if(live.placing.length===4){const C=cfg.cols,N=C*cfg.rows,cs=detect(live.fG,live.W,live.H,live.placing,C,cfg.rows),ok=cs?cs.filter(q=>q[2]).length:0;
+  if(cs&&ok>=0.6*N){live.taps=[cs[0],cs[C-1],cs[N-1],cs[N-C]].map(q=>[q[0],q[1]]);live.corners=cs;live.ok=ok;live.lost=0;live.placing=[];live.frozen=false;lvMsg()}
+  else{live.placing=[];toast(`Only ${ok} of ${N} corners found. Tap the 4 corners again.`);drawLive(live.fImg);lvMsg()}}});
+$('#lvLock').onclick=()=>{if(live.taps){live.taps=null;live.corners=null}else if(live.frozen){live.frozen=false;live.placing=[]}else freeze();lvMsg()};
+$('#lvCap').onclick=()=>capture(false);$('#lvClose').onclick=closeLive;
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;if(t.id==='openLive')openLive();if(t.id==='tmLoad')tmLoadUrl($('#tmUrl').value)});
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='tmFiles'){tmLoadFiles(t.files);t.value=''}if(t.id==='tmGood'){cfg.tmGood=t.value;save();render()}if(t.id==='tmGate'){cfg.tmGate=t.checked;save()}if(t.id==='tmUrl'){cfg.tmUrl=t.value.trim();save()}});
+document.addEventListener('input',e=>{if(e.target.id==='tmThr'){cfg.tmThr=e.target.value/100;save();const v=$('#tmThrV');if(v)v.textContent=e.target.value+'%'}});
+
+/* ---------- corner editor ---------- */
+const ed={p:null,bmp:null,drag:-1,last:null};
+async function openEd(id){const p=photos.find(q=>q.id===id);if(!p)return;ed.p=p;$('#ed').classList.add('show');document.body.style.overflow='hidden';
+ $('#edTitle').textContent=`Photo ${p.n} of ${photos.length}${p.sample?' · sample':''}`;edRole();ed.bmp=await bitmap(p);const c=$('#edc');c.width=p.w;c.height=p.h;drawEd()}
+function edRole(){const b=$('#edRole');b.textContent=ed.p.role==='test'?'Test':'Train';b.className='role '+ed.p.role}
+function closeEd(){$('#ed').classList.remove('show');document.body.style.overflow='';ed.p=null;render()}
+function edMsg(){const p=ed.p,n=p.taps.length,C=cfg.cols,R=cfg.rows;
+ const m=[`Tap inner corner 1: any corner of the ${C} × ${R} grid of inner corners.`,`Tap corner 2: the other end of the row with ${C} inner corners.`,`Tap corner 3: diagonally opposite corner 1.`,`Tap corner 4: the last corner of the grid.`];
+ if(n<4)return m[n];if(p.status==='ok')return`<span class="st-ok">Found ${okCount(p)} of ${C*R} corners.</span> Drag a numbered point to adjust it.`;
+ if(p.status==='fail')return`<span class="st-bad">Only ${okCount(p)} of ${C*R} corners found.</span> Check the numbered points sit on inner corners, or try Swap rows/cols.`;return'Finding corners…'}
+function drawEd(){const p=ed.p;if(!p||!ed.bmp)return;const c=$('#edc'),x=c.getContext('2d');x.drawImage(ed.bmp,0,0,p.w,p.h);const sc=p.w/(c.clientWidth||p.w);
+ if(p.corners){drawRows(x,p,q=>[q[0],q[1]],sc,'rows');x.strokeStyle='#ff1744';x.lineWidth=2*sc;p.corners.forEach(q=>{if(!q[2]){const r=5*sc;x.beginPath();x.moveTo(q[0]-r,q[1]-r);x.lineTo(q[0]+r,q[1]+r);x.moveTo(q[0]+r,q[1]-r);x.lineTo(q[0]-r,q[1]+r);x.stroke()}})}
+ p.taps.forEach((q,i)=>{x.lineWidth=3*sc;x.strokeStyle='#fff';x.beginPath();x.arc(q[0],q[1],13*sc,0,7);x.stroke();x.strokeStyle='#ff4d00';x.lineWidth=2.5*sc;x.beginPath();x.arc(q[0],q[1],13*sc,0,7);x.stroke();
+  x.beginPath();x.moveTo(q[0]-5*sc,q[1]);x.lineTo(q[0]+5*sc,q[1]);x.moveTo(q[0],q[1]-5*sc);x.lineTo(q[0],q[1]+5*sc);x.stroke();
+  x.fillStyle='#ff4d00';x.beginPath();x.arc(q[0]+15*sc,q[1]-15*sc,10*sc,0,7);x.fill();x.fillStyle='#fff';x.font=`700 ${13*sc}px Archivo,sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(i+1,q[0]+15*sc,q[1]-15*sc)});
+ $('#edMsg').innerHTML=edMsg()}
+function loupe(q){const L=$('#loupe'),c=$('#edc');if(!q){L.style.display='none';return}const p=ed.p,x=L.getContext('2d'),r=22;L.style.display='block';
+ const cr=c.getBoundingClientRect(),sr=$('#edStage').getBoundingClientRect(),left=(q[0]/p.w)<0.5;L.style.left=left?'':'12px';L.style.right=left?'12px':'';L.style.top=Math.max(8,cr.top-sr.top)+'px';
+ x.imageSmoothingEnabled=false;x.fillStyle='#000';x.fillRect(0,0,264,264);x.drawImage(ed.bmp,q[0]-r,q[1]-r,2*r,2*r,0,0,264,264);x.strokeStyle='#ff4d00';x.lineWidth=2;x.beginPath();x.moveTo(132,100);x.lineTo(132,164);x.moveTo(100,132);x.lineTo(164,132);x.stroke()}
+const edc=$('#edc');
+const toImg=e=>{const r=edc.getBoundingClientRect();return[(e.clientX-r.left)*ed.p.w/r.width,(e.clientY-r.top)*ed.p.h/r.height]};
+edc.addEventListener('pointerdown',e=>{if(!ed.p)return;e.preventDefault();edc.setPointerCapture(e.pointerId);const q=toImg(e),sc=ed.p.w/edc.getBoundingClientRect().width;
+ let best=-1,bd=34*sc;ed.p.taps.forEach((t,i)=>{const d=Math.hypot(t[0]-q[0],t[1]-q[1]);if(d<bd){bd=d;best=i}});
+ if(best<0&&ed.p.taps.length<4){ed.p.taps.push(q);best=ed.p.taps.length-1;ed.p.corners=null;ed.p.status='none'}
+ ed.drag=best;ed.last=q;if(best>=0){loupe(ed.p.taps[best]);drawEd()}});
+edc.addEventListener('pointermove',e=>{if(ed.drag<0||!ed.p)return;const q=toImg(e),t=ed.p.taps[ed.drag],k=e.pointerType==='touch'?0.5:1;t[0]=Math.max(0,Math.min(ed.p.w-1,t[0]+(q[0]-ed.last[0])*k));t[1]=Math.max(0,Math.min(ed.p.h-1,t[1]+(q[1]-ed.last[1])*k));ed.last=q;loupe(t);drawEd()});
+const endDrag=async()=>{if(ed.drag<0||!ed.p)return;ed.drag=-1;loupe(null);const p=ed.p;DB.put(p);if(p.taps.length===4){$('#edMsg').textContent='Finding corners…';await runDetect(p)}else{p.corners=null;p.status='none';stale=true}drawEd()};
+edc.addEventListener('pointerup',endDrag);edc.addEventListener('pointercancel',endDrag);
+$('#edBack').onclick=closeEd;
+$('#edRole').onclick=()=>{ed.p.role=ed.p.role==='test'?'train':'test';DB.put(ed.p);stale=true;edRole()};
+$('#edUndo').onclick=()=>{if(!ed.p.taps.length)return;ed.p.taps.pop();ed.p.corners=null;ed.p.status='none';stale=true;DB.put(ed.p);drawEd()};
+$('#edSwap').onclick=async()=>{const t=ed.p.taps;if(t.length!==4){toast('Place all 4 points first');return}ed.p.taps=[t[0],t[3],t[2],t[1]];await runDetect(ed.p);drawEd()};
+$('#edDel').onclick=async()=>{const p=ed.p;if(!await ask(`Delete photo ${p.n}? This cannot be undone.`,'Delete'))return;const i=photos.indexOf(p);photos.splice(i,1);DB.del(p.id);stale=true;if(photos.length)openEd(photos[Math.min(i,photos.length-1)].id);else closeEd()};
+const step=d=>{const i=photos.indexOf(ed.p);const j=i+d;if(j>=0&&j<photos.length)openEd(photos[j].id)};
+$('#edPrev').onclick=()=>step(-1);$('#edNext').onclick=()=>step(1);
+window.addEventListener('resize',()=>{if(ed.p)drawEd()});
+document.addEventListener('keydown',e=>{if(!ed.p)return;if(e.key==='Escape')closeEd();if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)});
+
+/* ---------- start ---------- */
+(async()=>{route();if(await DB.open()){photos=(await DB.all()).sort((a,b)=>a.n-b.n);photos.forEach(p=>{if(!p.taps)p.taps=[]})}
+ render();if(cfg.calibrated&&usable().train.length>=3)await calibrate()})();
+}
+</script>
+</body></html>
